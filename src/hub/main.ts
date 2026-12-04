@@ -1,5 +1,5 @@
 import './hub.css';
-import { GAMES, type GameEntry } from '../../games/registry';
+import { GAMES, type GameEntry, thumbnailUrl } from '../../games/registry';
 import { registerOffline } from '../../shared/pwa';
 import { getHighScore, getStats, trophyProgress } from '../../shared/achievements';
 import { GAME_MANIFESTS } from '../../shared/game-manifests';
@@ -15,6 +15,9 @@ import { initHubNavigation } from './navigation';
 import { initPadPanel } from './pad-bindings';
 import { initSettingsPanel } from './settings-panel';
 import { initTrophiesPanel } from './trophies-panel';
+
+// Filled in by vite.config.ts: a version for each thumbnail in public/, keyed by its path there.
+declare const __THUMBNAIL_VERSIONS__: Record<string, string>;
 
 registerOffline('hub');
 initStorageNotice();
@@ -52,7 +55,7 @@ function card(game: GameEntry, isLastPlayed: boolean): HTMLLIElement {
     <a class="card-link" href="${cardHref(game.slug, dailyWaiting)}">
       <div class="card-art" aria-hidden="true">${
         game.thumbnail
-          ? `<img src="${escapeHtml(game.thumbnail)}" alt="" loading="lazy" decoding="async" />`
+          ? `<img src="${escapeHtml(thumbnailUrl(game.thumbnail, __THUMBNAIL_VERSIONS__))}" alt="" loading="lazy" decoding="async" />`
           : `<span>${escapeHtml(game.title.charAt(0))}</span>`
       }</div>
       <div class="card-body">

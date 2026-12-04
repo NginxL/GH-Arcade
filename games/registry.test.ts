@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GAMES } from './registry';
+import { GAMES, thumbnailUrl } from './registry';
 import { TROPHIES } from '../shared/achievements';
 
 /**
@@ -47,6 +47,16 @@ describe('registry.json', () => {
     for (const game of games) {
       if (game.thumbnail) expect(existsSync(resolve(publicDir, game.thumbnail)), game.thumbnail).toBe(true);
     }
+  });
+});
+
+describe('thumbnailUrl', () => {
+  it('adds the version the build took from the file', () => {
+    expect(thumbnailUrl('thumbs/snake.jpg', { 'thumbs/snake.jpg': '1a2b3c4d5e' })).toBe('thumbs/snake.jpg?v=1a2b3c4d5e');
+  });
+
+  it('keeps the plain path when the build has no version for it', () => {
+    expect(thumbnailUrl('thumbs/snake.jpg', { 'thumbs/stack.jpg': '1a2b3c4d5e' })).toBe('thumbs/snake.jpg');
   });
 });
 

@@ -3,9 +3,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BASE, gamePages } from './build/game-pages.ts';
+import { thumbnailVersions } from './build/thumbnails.ts';
+import { thumbnailUrl } from './games/registry.ts';
 import registry from './games/registry.json' with { type: 'json' };
 
 const root = import.meta.dirname;
+const thumbnails = thumbnailVersions(registry, resolve(root, 'public'));
 
 // Every games/<slug>/index.html becomes its own page. Folders starting with "_" (e.g. _template) are skipped.
 function discoverGames(): Record<string, string> {
@@ -22,6 +25,8 @@ function discoverGames(): Record<string, string> {
 export default defineConfig({
   // The site lives under a base path, set once in build/game-pages.ts beside its full address.
   base: BASE,
+  // Read by the hub (src/hub/main.ts) to load each card thumbnail from its versioned address.
+  define: { __THUMBNAIL_VERSIONS__: JSON.stringify(thumbnails) },
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 1600, // Phaser alone is ~1.5 MB minified; it is cached across games
@@ -78,8 +83,12 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
-        // Only link previews fetch the share image, so it does not need to work offline.
-        globIgnores: ['social.jpg'],
+        // Only link previews fetch the share image, so it does not need to work offline. The card
+        // thumbnails are listed below by the versioned address the hub loads them from.
+        globIgnores: ['social.jpg', ...Object.keys(thumbnails)],
+        // No revision: the version is in the address, so the worker installs each thumbnail through the
+        // HTTP cache and reuses what the hub has just downloaded (build/thumbnails.ts).
+        additionalManifestEntries: Object.keys(thumbnails).map((path) => ({ url: thumbnailUrl(path, thumbnails), revision: null })),
         // Raised from Workbox's 2 MB default so the ~1.5 MB shared Phaser chunk keeps fitting as it grows.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Multi-page site: every page is precached by its own URL, so no single-page fallback.

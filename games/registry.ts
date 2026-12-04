@@ -22,3 +22,13 @@ export interface GameEntry {
 
 /** Every game in games/registry.json, in the order the hub features them. Plain data, no Phaser. */
 export const GAMES: GameEntry[] = registry as GameEntry[];
+
+/**
+ * The address the hub loads a thumbnail from: its path plus the version the build took from its bytes
+ * (build/thumbnails.ts), which is the address the service worker precaches. A thumbnail the build has
+ * no version for keeps its plain path.
+ */
+export function thumbnailUrl(thumbnail: string, versions: Record<string, string | undefined>): string {
+  const version = versions[thumbnail];
+  return version ? `${thumbnail}?v=${version}` : thumbnail;
+}
