@@ -177,9 +177,14 @@ export class GameScene extends Phaser.Scene {
     this.render();
   }
 
+  /** True while any finger or mouse button is down: a second finger lifting must not cut the thrust of the first. */
+  private pointerHeld(): boolean {
+    return this.input.manager.pointers.some((p) => p.isDown);
+  }
+
   private fly(dt: number): void {
     const c = this.controls;
-    const thrust = c.isDown('action') || c.isDown('up') || this.input.activePointer.isDown;
+    const thrust = c.isDown('action') || c.isDown('up') || this.pointerHeld();
     if (this.hovering && (thrust || this.scroll > HOVER_DISTANCE)) this.hovering = false;
     this.setThrusting(thrust);
 

@@ -125,7 +125,7 @@ export class GameScene extends Phaser.Scene {
   private streakStaked = false;
   private holdX = 0;
   private holdY = 0;
-  private drag: { id: number; x: number; y: number } | null = null;
+  private drag: { id: number; x: number; y: number; aimed: boolean } | null = null;
   /** Easy-mode trajectory hint, recomputed only when the aim or the wind changes. */
   private hint: { key: string; points: { x: number; y: number }[] } = { key: '', points: [] };
 
@@ -291,36 +291,40 @@ export class GameScene extends Phaser.Scene {
       if (this.buttons.some((b) => b.contains(p.x, p.y))) return;
       const pv = pivotOf(this.tanks[this.turn]);
       if (Math.hypot(p.x - pv.x, p.y - pv.y) > TOUCH_GRAB) return;
-      this.drag = { id: p.id, x: p.x, y: p.y };
+      this.drag = { id: p.id, x: p.x, y: p.y, aimed: false };
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (this.pause.isPaused || !this.drag || p.id !== this.drag.id || this.phase !== 'aim') return;
       this.drag.x = p.x;
       this.drag.y = p.y;
-      this.aimAt(p.x, p.y);
+      if (this.aimAt(p.x, p.y)) this.drag.aimed = true;
     });
     const release = (p: Phaser.Input.Pointer) => {
       if (!this.drag || p.id !== this.drag.id) return;
+      const aimed = this.drag.aimed;
       this.drag = null;
       if (this.pause.isPaused || this.phase !== 'aim') return;
       const pv = pivotOf(this.tanks[this.turn]);
-      // A short drag that ends back on the tank is a change of mind, not a shot.
-      if (Math.hypot(p.x - pv.x, p.y - pv.y) >= DRAG_MIN) this.fire();
+      // A short drag that ends back on the tank is a change of mind, not a shot. Nor is a tap that
+      // never moved the aim: it would fire with whatever the barrel was set to before.
+      if (aimed && Math.hypot(p.x - pv.x, p.y - pv.y) >= DRAG_MIN) this.fire();
     };
     this.input.on('pointerup', release);
     this.input.on('pointerupoutside', release);
   }
 
-  private aimAt(x: number, y: number): void {
+  /** Points the barrel at a drag position. False when the drag is still too short to count. */
+  private aimAt(x: number, y: number): boolean {
     const t = this.tanks[this.turn];
     const pv = pivotOf(t);
     const dx = x - pv.x;
     const up = pv.y - y;
     const len = Math.hypot(dx, up);
-    if (len < DRAG_MIN) return;
+    if (len < DRAG_MIN) return false;
     // Below the tank, the barrel stays level on that side.
     t.angle = up < 0 ? (dx >= 0 ? 0 : 180) : clampAngle((Math.atan2(up, dx) * 180) / Math.PI);
     t.power = clampPower((len / DRAG_FULL) * MAX_POWER);
+    return true;
   }
 
   // ---------------------------------------------------------------- flow

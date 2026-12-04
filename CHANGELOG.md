@@ -11,6 +11,8 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Gamepad: a button still held when a new screen opens no longer counts as a fresh press. Choosing MAIN MENU from the pause menu with A now stays on the menu, RESTART no longer starts the run with a jump or a shot, and Neon Four no longer drops a disc you did not aim.
 - Star Siege: the aliens' first shot of a run no longer depends on the run before it (which also made Daily runs differ), a shot in flight no longer scores after the game is over, and fast shots no longer pass through the last thin rows of a shield.
 - Astro Blaster: a Daily wave's rocks no longer drift out of step between players when a rock would have appeared next to the ship.
+- Neon Glide: on touch, lifting a second finger no longer cuts the thrust while the first is still held.
+- Neon Tanks: a tap near your tank no longer fires with the previous aim. A shot needs a drag that moved the barrel.
 
 ## 2026-12-03
 
