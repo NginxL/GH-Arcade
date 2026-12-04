@@ -10,7 +10,7 @@
 [![Play now](https://img.shields.io/badge/PLAY%20NOW-tmhsdigital.github.io%2FGH--Arcade-ff2e97?style=for-the-badge&labelColor=05050d)](https://tmhsdigital.github.io/GH-Arcade/)
 
 [![Deploy](https://img.shields.io/github/actions/workflow/status/TMHSDigital/GH-Arcade/deploy.yml?branch=main&style=flat-square&label=deploy&labelColor=05050d)](https://github.com/TMHSDigital/GH-Arcade/actions/workflows/deploy.yml)
-[![Games](https://img.shields.io/badge/games-17-00f0ff?style=flat-square&labelColor=05050d)](#games)
+[![Games](https://img.shields.io/badge/games-23-00f0ff?style=flat-square&labelColor=05050d)](#games)
 [![PWA](https://img.shields.io/badge/PWA-offline%20ready-3dff8a?style=flat-square&labelColor=05050d)](#features)
 [![Phaser](https://img.shields.io/badge/Phaser-4.2-a45bff?style=flat-square&labelColor=05050d)](https://phaser.io)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6?style=flat-square&logo=typescript&logoColor=white&labelColor=05050d)](https://www.typescriptlang.org)
@@ -35,7 +35,7 @@ No accounts. No ads. Keyboard, touch or gamepad, solo or with a friend. Install 
 
 ## Games
 
-<p align="center"><b>17 games</b> · <b>10</b> with a daily challenge · <b>4</b> with two-player modes · <b>71</b> trophies to earn</p>
+<p align="center"><b>23 games</b> · <b>15</b> with a daily challenge · <b>5</b> with two-player modes · <b>95</b> trophies to earn</p>
 
 ### Neon Breakout
 
@@ -163,6 +163,48 @@ The classic brick-breaker, rebuilt with a synthwave glow. Five hand-built levels
     </td>
   </tr>
   <tr>
+    <td width="50%" valign="top">
+      <a href="https://tmhsdigital.github.io/GH-Arcade/games/circuit/"><img src="public/thumbs/circuit.jpg" alt="Neon Circuit screenshot: a grid of wire tiles, some lit from the power source" width="100%" /></a>
+      <h3><a href="https://tmhsdigital.github.io/GH-Arcade/games/circuit/">Neon Circuit</a></h3>
+      <sub>PUZZLE · TIMED · DAILY</sub>
+      <p>Turn the wire tiles until power from the source lights every one. Each solved board adds time and brings a bigger grid.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://tmhsdigital.github.io/GH-Arcade/games/four/"><img src="public/thumbs/four.jpg" alt="Neon Four screenshot: a line of four pink discs winning on the grid" width="100%" /></a>
+      <h3><a href="https://tmhsdigital.github.io/GH-Arcade/games/four/">Neon Four</a></h3>
+      <sub>BOARD · VS CPU · 2-PLAYER HOT SEAT</sub>
+      <p>Drop discs and line up four in a row. Beat the CPU at three strengths for a winning run, or play a friend in <b>two-player hot seat</b>, first to 3.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://tmhsdigital.github.io/GH-Arcade/games/echo/"><img src="public/thumbs/echo.jpg" alt="Neon Echo screenshot: four colored pads in a diamond around the round counter" width="100%" /></a>
+      <h3><a href="https://tmhsdigital.github.io/GH-Arcade/games/echo/">Neon Echo</a></h3>
+      <sub>MEMORY · CLASSIC OR BLITZ · DAILY</sub>
+      <p>Watch four glowing pads play a pattern, then play it back before the ring runs out. It grows and speeds up every round.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://tmhsdigital.github.io/GH-Arcade/games/guard/"><img src="public/thumbs/guard.jpg" alt="Sky Guard screenshot: meteors falling toward five domes and a central spire" width="100%" /></a>
+      <h3><a href="https://tmhsdigital.github.io/GH-Arcade/games/guard/">Sky Guard</a></h3>
+      <sub>SHOOTER · WAVES · DAILY</sub>
+      <p>Defend five domes from meteors, splitters, darts and carriers. Shots cost charge and blasts chain, so place them well.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://tmhsdigital.github.io/GH-Arcade/games/nonogram/"><img src="public/thumbs/nonogram.jpg" alt="Neon Nonogram screenshot: a 10 by 10 picture-logic grid partly filled in" width="100%" /></a>
+      <h3><a href="https://tmhsdigital.github.io/GH-Arcade/games/nonogram/">Neon Nonogram</a></h3>
+      <sub>PUZZLE · 3 SIZES · DAILY</sub>
+      <p>Use the number clues on every row and column to fill in the hidden picture. Every puzzle solves by logic alone, no guessing.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://tmhsdigital.github.io/GH-Arcade/games/glide/"><img src="public/thumbs/glide.jpg" alt="Neon Glide screenshot: a glider following a line of orbs through a cavern" width="100%" /></a>
+      <h3><a href="https://tmhsdigital.github.io/GH-Arcade/games/glide/">Neon Glide</a></h3>
+      <sub>ENDLESS · ONE BUTTON · DAILY</sub>
+      <p>Hold to thrust, let go to sink, and thread a winding cavern that narrows and speeds up. Chain orbs for a multiplier up to ×8.</p>
+    </td>
+  </tr>
+  <tr>
     <td width="100%" valign="middle" align="center" colspan="2">
       <h3>Your game here</h3>
       <p>One command scaffolds a new cabinet with controls, pause, high scores and a hub card already wired up.<br /><a href="#make-your-own-game">Make your own game</a></p>
@@ -196,6 +238,12 @@ Every game also supports <kbd>P</kbd> / <kbd>Esc</kbd> / <kbd>Start</kbd> to pau
 | **Neon Match** | Arrows move the cursor, <kbd>Space</kbd> picks a gem, then an arrow swaps it, <kbd>Shift</kbd> / <kbd>X</kbd> cancels (or drag with the mouse) | D-pad or stick cursor, <kbd>A</kbd> pick, <kbd>B</kbd> cancel | Drag a gem, or tap two neighbors |
 | **Neon Bubbles** | <kbd>←</kbd> <kbd>→</kbd> aim, <kbd>Space</kbd> fire, <kbd>Shift</kbd> / <kbd>X</kbd> swap (or aim with the mouse) | Stick aim, <kbd>A</kbd> fire, <kbd>B</kbd> swap | Drag to aim and lift to fire, tap NEXT to swap |
 | **Neon Tanks** | <kbd>←</kbd> <kbd>→</kbd> angle, <kbd>↑</kbd> <kbd>↓</kbd> power, <kbd>Shift</kbd> / <kbd>X</kbd> fine aim, <kbd>Space</kbd> fire | Stick or d-pad aim, hold <kbd>B</kbd> for fine aim, <kbd>A</kbd> fire | Drag from your tank and release, or the on-screen buttons |
+| **Neon Circuit** | Arrows move the cursor, <kbd>Space</kbd> turn, <kbd>Shift</kbd> / <kbd>X</kbd> turn back (or click, right-click to turn back) | D-pad or stick cursor, <kbd>A</kbd> turn, <kbd>B</kbd> turn back | Tap a tile to turn it, TURN button to switch direction |
+| **Neon Four** | <kbd>←</kbd> <kbd>→</kbd> pick a column, <kbd>Space</kbd> / <kbd>↓</kbd> drop (or click a column) | D-pad or stick pick, <kbd>A</kbd> drop | Tap a column |
+| **Neon Echo** | Arrows or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> press the matching pad | D-pad or stick | Tap a pad |
+| **Sky Guard** | Arrows move the reticle, <kbd>Space</kbd> fire (or aim and click with the mouse) | Stick or d-pad aim, <kbd>A</kbd> fire | Tap where you want the shot |
+| **Neon Nonogram** | Arrows move the cursor, <kbd>Space</kbd> fill, <kbd>F</kbd> / <kbd>Shift</kbd> / <kbd>X</kbd> mark, <kbd>T</kbd> switch tool (or drag, right-drag to mark) | D-pad or stick cursor, <kbd>A</kbd> fill, <kbd>Y</kbd> / <kbd>B</kbd> mark, <kbd>X</kbd> switch tool | Drag to paint, TOOL button to switch between fill and mark |
+| **Neon Glide** | Hold <kbd>Space</kbd> / <kbd>↑</kbd> to thrust | Hold <kbd>A</kbd> or push up | Hold the screen |
 
 </details>
 
@@ -223,6 +271,12 @@ Every game also supports <kbd>P</kbd> / <kbd>Esc</kbd> / <kbd>Start</kbd> to pau
 | **Neon Match** | Each match scores by its size, multiplied by the cascade chain. Line gems clear a row or column, bombs clear the area around them. |
 | **Neon Bubbles** | Popped bubbles score, dropped ones score a growing bonus each, a streak of popping shots multiplies up to ×4, and clearing the field pays a big bonus. |
 | **Neon Tanks** | No score: win two rounds to take the match. Wins against the CPU build a saved streak. |
+| **Neon Circuit** | 10 per tile on a solved board, plus a bonus for each second under par time and for few turns. |
+| **Neon Four** | Against the CPU: a win pays 400 plus 30 for each disc you did not need, ×1, ×2 or ×3 by difficulty. A draw pays 100 × difficulty and the run goes on until you lose. |
+| **Neon Echo** | Each correct step scores more in later rounds, clearing a round adds a bonus, and a brisk first-try repeat adds a perfect bonus. Blitz pays double. |
+| **Sky Guard** | Meteors 25, splitters 40, darts 60, carriers 150, multiplied by the blast chain up to ×8. Clearing a wave adds 100 per standing dome and 2 per point of charge left. |
+| **Neon Nonogram** | A solved puzzle scores its size's base points plus a bonus for every second under par. |
+| **Neon Glide** | 1 point per metre plus 10 per orb × the multiplier, which grows every five orbs in a row (max ×8) and resets on a miss. |
 
 **Breakout power-ups:** green **W** widens the paddle for 12 seconds, purple **M** splits the ball into three, yellow **S** slows the ball to 70% for 8 seconds, and the rare pink **+** is an extra life.
 
@@ -243,12 +297,12 @@ Every game also supports <kbd>P</kbd> / <kbd>Esc</kbd> / <kbd>Start</kbd> to pau
 | **Plays anywhere** | A static site on GitHub Pages. Loads straight in the browser on desktop, tablet or phone. |
 | **Installable, works offline** | Install GH Arcade as an app from the hub. After one visit, every game plays with no connection. |
 | **Keyboard, touch or gamepad** | Every game supports all three. Plug in a controller and it just works, including pause on <kbd>Start</kbd>. If a controller disconnects mid-run, the game pauses. |
-| **Two-player** | Neon Snake and Neon Pong have versus modes and Star Siege has co-op, on one keyboard or two gamepads. Neon Tanks is a hot-seat duel, taking turns on one device. |
-| **Daily challenges** | Ten games have a Daily mode: the same run for everyone on a given UTC date, with its own best score and a streak. The hub counts down to the next one (midnight UTC), a card whose daily is still waiting opens straight on DAILY, and a shared result links back to it (`games/<slug>/?mode=daily`). <details><summary>What each daily shares</summary>Stack, Hop and Runner are seeded from the date. Snake shares its food and bonus stars, so runs match as long as players steer the same way. Astro Blaster and Star Siege share the rocks, saucer, alien fire and mothership. Lander shares its terrain, pads and wind; Mines and Match their boards; Bubbles its starting field, new rows and the bubbles it deals.</details> |
+| **Two-player** | Neon Snake and Neon Pong have versus modes and Star Siege has co-op, on one keyboard or two gamepads. Neon Tanks and Neon Four are hot-seat duels, taking turns on one device. |
+| **Daily challenges** | Fifteen games have a Daily mode: the same run for everyone on a given UTC date, with its own best score and a streak. The hub counts down to the next one (midnight UTC), a card whose daily is still waiting opens straight on DAILY, and a shared result links back to it (`games/<slug>/?mode=daily`). <details><summary>What each daily shares</summary>Stack, Hop and Runner are seeded from the date. Snake shares its food and bonus stars, so runs match as long as players steer the same way. Astro Blaster and Star Siege share the rocks, saucer, alien fire and mothership. Lander shares its terrain, pads and wind; Mines and Match their boards; Bubbles its starting field, new rows and the bubbles it deals. Circuit shares its boards, Echo its pattern, Sky Guard its waves, Nonogram its puzzle and Glide its cavern.</details> |
 | **Pause menu and game over** | Every game pauses into a menu: resume, restart, settings (volume, sound, motion, colors and gamepad rumble), main menu or back to the arcade. Game over shows the trophies you just earned, with Play again, Menu and Arcade options. |
 | **Page controls** | On-screen pause and fullscreen buttons, a loading indicator, and a hint to rotate your phone for games that play best in landscape. The screen stays on during a run, even when you play with a gamepad, and may sleep again once you pause or the run ends. |
 | **Couch-friendly hub** | Browse the cabinets with the arrow keys or a gamepad: <kbd>A</kbd> opens a game, <kbd>LB</kbd> <kbd>RB</kbd> switch filters, <kbd>Y</kbd> shows trophies and <kbd>Start</kbd> opens settings. Panels work the same way, and <kbd>B</kbd> closes them. |
-| **Trophies and stats** | 71 trophies across the arcade, with plays and best scores per game in the Trophies panel. Saved on your device, no sign-up. |
+| **Trophies and stats** | 95 trophies across the arcade, with plays and best scores per game in the Trophies panel. Saved on your device, no sign-up. |
 | **Settings and accessibility** | Volume, reduced motion (no shake or flashes), a colorblind-friendly palette, rebindable keys and gamepad buttons, gamepad rumble on impacts (can be turned off), and touch options: button size, a left-handed layout and vibration. |
 | **Zero-asset audio** | Sound effects are synthesized live with the Web Audio API, so there are no audio files to download. |
 | **Fast loads** | Each game is its own page and bundle. Phaser is split into one shared file that your browser caches across games. |
@@ -438,18 +492,18 @@ Each game folder has the same shape: `index.html`, `main.ts` (boots Phaser), `co
 **Shipped**
 
 - [x] Arcade hub with tag filters, thumbnails and saved high scores
-- [x] [Seventeen games](#games), from Neon Breakout to Neon Tanks
+- [x] [Twenty-three games](#games), from Neon Breakout to Neon Glide
 - [x] Gamepad support in every game
 - [x] Installable PWA with offline play
 - [x] Settings screen: volume, colorblind-friendly palette and reduced motion
 - [x] Rebindable controls
 - [x] Trophies and per-game stats
-- [x] Two-player modes: Snake and Pong versus, Star Siege co-op, Neon Tanks hot seat
+- [x] Two-player modes: Snake and Pong versus, Star Siege co-op, Neon Tanks and Neon Four hot seat
 - [x] Pause menu, game-over options, on-screen pause and fullscreen buttons
 - [x] Hub navigation with the keyboard or a gamepad
 - [x] One-command game scaffolding with a shared toolkit
 - [x] Automatic GitHub Pages deploys
-- [x] Daily challenges with a shared seed in ten games
+- [x] Daily challenges with a shared seed in fifteen games
 - [x] A second maze layout for Neon Maze (levels alternate between the two)
 
 **Up next**
