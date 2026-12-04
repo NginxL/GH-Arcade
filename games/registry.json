@@ -280,5 +280,18 @@
     "accent": "#b388ff",
     "controls": "Arrows + Space + X / drag with mouse or touch / gamepad",
     "thumbnail": "thumbs/nonogram.jpg"
+  },
+  {
+    "slug": "glide",
+    "title": "Neon Glide",
+    "description": "Hold to thrust, let go to sink, and thread a winding neon cavern that narrows and speeds up. Chain orbs to build a multiplier, or fly the daily cavern everyone shares.",
+    "tags": [
+      "endless",
+      "action",
+      "daily"
+    ],
+    "accent": "#2ee6c8",
+    "controls": "Hold Space / Up / A / the screen to thrust",
+    "thumbnail": "thumbs/glide.jpg"
   }
 ]
