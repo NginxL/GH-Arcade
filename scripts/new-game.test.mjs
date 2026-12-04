@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { scaffold, ScaffoldError } from './new-game.mjs';
+import { parseArgs, scaffold, ScaffoldError } from './new-game.mjs';
 
 const repoRoot = resolve(import.meta.dirname, '..');
 let root;
@@ -90,5 +90,85 @@ describe('scaffold', () => {
     const menu = files.find((f) => f.name === 'MenuScene.ts').text;
     expect(menu).toContain(`'Cash $$ \`Grab\` \${x} <b> & \\"q\\" it\\'s'`);
     expect(readRegistry()[1].title).toBe(title);
+  });
+
+  it('stamps the day the game was added', () => {
+    scaffold({ root, slug: 'space-dodge' });
+    expect(readRegistry()[1].added).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('scaffold options', () => {
+  const sceneText = (slug, name) => gameFiles(slug).find((f) => f.name === name).text;
+
+  it('leaves every trace of a Daily mode out of a game scaffolded without --daily', () => {
+    scaffold({ root, slug: 'plain' });
+    for (const { name, text } of gameFiles('plain')) {
+      expect(text, name).not.toMatch(/[+-]daily/);
+      // games/registry.test.ts reads these two words in the menu as "this game has a Daily mode".
+      expect(text, name).not.toMatch(/DAILY_MODES|DAILY_MODE_LABEL|dailyOutcome|dailyHudLabel|this\.daily/);
+    }
+    expect(sceneText('plain', 'GameScene.ts')).toContain('init(_data: object = {}): void {\n');
+    expect(readRegistry()[1].tags).toEqual(['new']);
+  });
+
+  it('writes the four Daily mode pieces with --daily', () => {
+    scaffold({ root, slug: 'dated', daily: true });
+    for (const { name, text } of gameFiles('dated')) expect(text, name).not.toMatch(/[+-]daily/);
+    const menu = sceneText('dated', 'MenuScene.ts');
+    const game = sceneText('dated', 'GameScene.ts');
+    expect(menu).toContain("import { DAILY_MODES } from '../../../shared/rng';");
+    expect(menu).toContain('      modes: DAILY_MODES,\n');
+    expect(game).toContain('    this.daily = dailyRunFrom(data, GAME_ID);\n');
+    expect(game).toContain("this.daily.rng('dots')");
+    expect(game).toContain('...dailyOutcome(this.daily)');
+    expect(game).toContain('dailyHudLabel(');
+    // The plain variant of each replaced line is gone: one init, one endRun, one dot placement.
+    expect(game.match(/^ {2}init\(/gm)).toHaveLength(1);
+    expect(game.match(/endRun\(this/g)).toHaveLength(1);
+    expect(game).not.toContain('Phaser.Math.Between');
+    expect(readRegistry()[1].tags).toEqual(['new', 'daily']);
+  });
+
+  it('writes the given tags and description into the registry entry', () => {
+    scaffold({ root, slug: 'carded', tags: [' arcade', 'reflex ', 'arcade'], description: '  Dodge "rocks" & $& win.  ', daily: true });
+    expect(readRegistry()[1]).toMatchObject({ tags: ['arcade', 'reflex', 'daily'], description: 'Dodge "rocks" & $& win.' });
+    scaffold({ root, slug: 'twice', tags: ['daily', 'arcade'], daily: true });
+    expect(readRegistry()[2].tags).toEqual(['daily', 'arcade']);
+  });
+
+  it('rejects bad tags and descriptions before writing', () => {
+    expect(() => scaffold({ root, slug: 'a', tags: [] })).toThrow(ScaffoldError);
+    expect(() => scaffold({ root, slug: 'a', tags: ['arcade', ' '] })).toThrow(ScaffoldError);
+    expect(() => scaffold({ root, slug: 'a', description: ' ' })).toThrow(ScaffoldError);
+    expect(() => scaffold({ root, slug: 'a', description: 'a\nb' })).toThrow(ScaffoldError);
+    // The tag without the mode would fail the registry test, so it is refused.
+    expect(() => scaffold({ root, slug: 'a', tags: ['daily'] })).toThrow(/--daily/);
+    expect(existsSync(join(root, 'games', 'a'))).toBe(false);
+    expect(readRegistry()).toHaveLength(1);
+  });
+});
+
+describe('parseArgs', () => {
+  it('reads the slug and title alone', () => {
+    expect(parseArgs(['space-dodge', 'Space Dodge'])).toEqual({ slug: 'space-dodge', title: 'Space Dodge', daily: false });
+    expect(parseArgs([])).toEqual({ slug: undefined, title: undefined, daily: false });
+  });
+
+  it('reads flags in any position, with a space or an equals sign', () => {
+    expect(parseArgs(['--daily', 'space-dodge', '--tags', 'arcade,reflex', 'Space Dodge', '--description=Dodge = win'])).toEqual({
+      slug: 'space-dodge',
+      title: 'Space Dodge',
+      daily: true,
+      tags: ['arcade', 'reflex'],
+      description: 'Dodge = win',
+    });
+  });
+
+  it('rejects unknown options, missing values and stray words', () => {
+    expect(() => parseArgs(['a', '--dialy'])).toThrow(ScaffoldError);
+    expect(() => parseArgs(['a', '--daily=yes'])).toThrow(ScaffoldError);
+    expect(() => parseArgs(['a', '--tags'])).toThrow(/needs a value/);
+    expect(() => parseArgs(['a', 'Space', 'Dodge'])).toThrow(/quotes/);
   });
 });

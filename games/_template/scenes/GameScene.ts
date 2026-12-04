@@ -3,9 +3,11 @@ import { DOT_POINTS, GAME_ID, HEIGHT, ROUND_SECONDS, SPEED, WIDTH } from '../con
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
+// +daily import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { tone } from '../../../shared/sfx';
-import { addGlow, drawGrid, hudText, NEON } from '../../../shared/ui';
+import { addGlow, drawGrid, hudText, NEON } from '../../../shared/ui'; // -daily
+// +daily import { addGlow, dailyHudLabel, drawGrid, hudText, NEON } from '../../../shared/ui';
 
 /**
  * Starter game: move the glowing square and collect dots before the timer runs out. Replace with
@@ -21,6 +23,10 @@ export class GameScene extends Phaser.Scene {
   private timeLeft = ROUND_SECONDS;
   private over = false;
   private hud!: Phaser.GameObjects.Text;
+  // +daily /** The daily challenge being played, or null in a normal game. */
+  // +daily private daily: DailyRun | null = null;
+  // +daily /** Where the dots come from: the day's seed in a Daily run, so everyone gets the same ones. */
+  // +daily private random: () => number = Math.random;
 
   constructor() {
     super(SCENE.game);
@@ -28,10 +34,15 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * Scenes are reused between runs, so reset every run's state here rather than in field
-   * initialisers. `data` is what the menu or PLAY AGAIN started the scene with. For a Daily mode,
-   * read it with dailyRunFrom(data, GAME_ID) from shared/rng.ts and seed the run from its rng().
+   * initialisers. `data` is what the menu or PLAY AGAIN started the scene with. For a Daily mode, // -daily
+   * read it with dailyRunFrom(data, GAME_ID) from shared/rng.ts and seed the run from its rng(). // -daily
+   // +daily * initialisers. `data` is what the menu or PLAY AGAIN started the scene with: `{ daily: true }`
+   // +daily * for a Daily run. Take every random number that shapes the run from this.daily.rng('<part>').
    */
-  init(_data: object = {}): void {
+  init(_data: object = {}): void { // -daily
+  // +daily init(data: { daily?: boolean } = {}): void {
+    // +daily this.daily = dailyRunFrom(data, GAME_ID);
+    // +daily this.random = this.daily ? this.daily.rng('dots').next : Math.random;
     this.score = 0;
     this.timeLeft = ROUND_SECONDS;
     this.over = false;
@@ -54,6 +65,8 @@ export class GameScene extends Phaser.Scene {
     this.controls = new ArcadeControls(this);
     this.pause = new PauseController(this, this.controls, { canPause: () => !this.over });
     this.hud = hudText(this, WIDTH / 2, 24, '').setOrigin(0.5);
+    // +daily // Under the HUD: the daily challenge's label and today's best.
+    // +daily if (this.daily) dailyHudLabel(this, WIDTH / 2, 42, GAME_ID, this.daily, { align: 'center' });
 
     this.physics.add.overlap(this.player, this.dot, () => {
       this.score += DOT_POINTS;
@@ -77,10 +90,13 @@ export class GameScene extends Phaser.Scene {
   private finish(): void {
     this.over = true;
     this.player.setVelocity(0, 0);
-    endRun(this, { gameId: GAME_ID, score: this.score, detail: `${this.score / DOT_POINTS} DOTS` });
+    endRun(this, { gameId: GAME_ID, score: this.score, detail: `${this.score / DOT_POINTS} DOTS` }); // -daily
+    // +daily endRun(this, { gameId: GAME_ID, score: this.score, detail: `${this.score / DOT_POINTS} DOTS`, ...dailyOutcome(this.daily) });
   }
 
   private moveDot(): void {
-    this.dot.setPosition(Phaser.Math.Between(40, WIDTH - 40), Phaser.Math.Between(60, HEIGHT - 60));
+    this.dot.setPosition(Phaser.Math.Between(40, WIDTH - 40), Phaser.Math.Between(60, HEIGHT - 60)); // -daily
+    // +daily // Two numbers per dot whatever the player does, so the nth dot is in the same place for everyone.
+    // +daily this.dot.setPosition(40 + this.random() * (WIDTH - 80), 60 + this.random() * (HEIGHT - 120));
   }
 }
