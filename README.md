@@ -516,7 +516,7 @@ Each game folder has the same shape: `index.html`, `main.ts` (boots Phaser), `co
 
 - [ ] Breakout level editor
 - [ ] More two-player modes
-- [ ] More pinball tables and maze layouts
+- [x] A second pinball table (Cascade) and a second maze layout
 
 Have an idea? [Open an issue](https://github.com/TMHSDigital/GH-Arcade/issues/new).
 
