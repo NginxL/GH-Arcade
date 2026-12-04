@@ -228,5 +228,18 @@
     "accent": "#3df5ff",
     "controls": "Click or tap / arrows + Space / gamepad",
     "thumbnail": "thumbs/circuit.jpg"
+  },
+  {
+    "slug": "four",
+    "title": "Neon Four",
+    "description": "Drop glowing discs into the grid and line up four in a row before your rival does. Take on the CPU at three strengths for a winning run, or play a friend on one device.",
+    "tags": [
+      "board",
+      "classic",
+      "2-player"
+    ],
+    "accent": "#ffe45e",
+    "controls": "Mouse / tap / ← → + Space / gamepad",
+    "thumbnail": "thumbs/four.jpg"
   }
 ]
