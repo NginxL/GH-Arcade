@@ -13,6 +13,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Hub: the Trophies panel links each game's earlier daily results, and the days you missed in the last week, to a replay of that day's challenge. Replays do not count toward today's result or the streak.
 - Hub: the daily line shows how many of today's daily challenges you have played and links the ones still waiting. Three new arcade trophies reward daily play: 25 dailies, 5 games' dailies in one day, and a 7-day streak.
 - Neon Crates has a hint: press H, LB on a gamepad or the HINT button to see which crate to push next and which way, or to learn that the position can no longer be solved. A solve that used a hint does not earn the par trophy.
+- Neon Crates plays your own levels: choose CUSTOM LEVEL on the level select and paste one in standard box-pushing notation. It says why a level is rejected, and keeps your best for each.
 
 ### Changed
 

@@ -1,12 +1,12 @@
 import type { SaveKeyMerge } from '../../shared/backup';
 import type { TrophyDef } from '../../shared/trophy-types';
-import { BEST_KEY } from './config';
+import { BEST_KEY, CUSTOM_BEST_KEY } from './config';
 
-/** The fewest moves per level, cleared with the arcade's best scores. Every level stays open. */
-export const BEST_KEYS = [BEST_KEY];
+/** The fewest moves per level and per custom level, cleared with the arcade's best scores. Every level stays open. */
+export const BEST_KEYS = [BEST_KEY, CUSTOM_BEST_KEY];
 
-/** What this game saves for itself, so backups carry it: the fewest moves per level. */
-export const SAVE_KEYS: Record<string, SaveKeyMerge> = { [BEST_KEY]: 'lower' };
+/** What this game saves for itself, so backups carry it: the fewest moves per level and per custom level. */
+export const SAVE_KEYS: Record<string, SaveKeyMerge> = { [BEST_KEY]: 'lower', [CUSTOM_BEST_KEY]: 'lower' };
 
 /**
  * This game's trophies. The arcade collects every games/<slug>/trophies.ts automatically, so adding

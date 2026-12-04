@@ -2,6 +2,10 @@ export const GAME_ID = 'crates';
 
 /** Saved fewest moves per solved level (see progress.ts). */
 export const BEST_KEY = `${GAME_ID}:best`;
+/** Saved fewest moves per custom level, by level id (see custom.ts). */
+export const CUSTOM_BEST_KEY = `${GAME_ID}:custom-best`;
+/** The custom level pasted last (see custom.ts). It stays on this device: backups do not carry it. */
+export const CUSTOM_KEY = `${GAME_ID}:custom`;
 
 export const WIDTH = 800;
 export const HEIGHT = 600;

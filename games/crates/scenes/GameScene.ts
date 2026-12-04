@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { BOARD, GAME_ID, HEIGHT, HINT_LIMIT, HINT_MAX_MS, HINT_SHOW_MS, HINT_SLICE_MS, MAX_CELL, REPEAT_DELAY_MS, SOLVED_MS, STEP_MS, WIDTH } from '../config';
 import { EXTRA_CONTROLS } from '../controls';
+import { type CustomBests, customId, loadCustomBests, readCustom, recordCustomSolve, saveCustomBests } from '../custom';
 import { LEVELS } from '../levels';
 import { loadProgress, parCount, type Progress, recordSolve, saveProgress, solvedCount, totalScore } from '../progress';
 import { DIRS, type Dir, type Level, liveCells, type MoveResult, parseLevel, Puzzle, type State, VEC } from '../rules';
@@ -14,7 +15,7 @@ import { endRun, finishRun, SCENE } from '../../../shared/scenes';
 import { keyLabel } from '../../../shared/settings';
 import { tone } from '../../../shared/sfx';
 import { isTouchDevice, onSwipe, VirtualButton } from '../../../shared/touch';
-import { burstEmitter, drawGrid, hex, HUD_LABEL_STYLE, HUD_STYLE, NEON, reducedMotion, showBanner } from '../../../shared/ui';
+import { burstEmitter, drawGrid, fadeToScene, hex, HUD_LABEL_STYLE, HUD_STYLE, NEON, reducedMotion, showBanner } from '../../../shared/ui';
 import { SELECT_SCENE } from './SelectScene';
 
 const { unlock, reach } = trophiesFor<typeof TROPHIES>();
@@ -39,6 +40,9 @@ interface CrateView {
 
 export class GameScene extends Phaser.Scene {
   private index = 0;
+  /** A pasted level in play (see custom.ts), in place of level `index`: no par, score or trophies. */
+  private custom: { id: string; level: Level; more: boolean } | null = null;
+  private customBests: CustomBests = {};
   private level!: Level;
   private puzzle!: Puzzle;
   /** Cells a crate can still reach a target from (see liveCells). */
@@ -80,8 +84,11 @@ export class GameScene extends Phaser.Scene {
     super(SCENE.game);
   }
 
-  init(data: { level?: number }): void {
+  init(data: { level?: number; custom?: unknown; more?: unknown }): void {
     this.index = typeof data.level === 'number' && LEVELS[data.level] ? data.level : 0;
+    // Checked again here, so a level reaches the board only through readCustom whatever started the scene.
+    const read = Array.isArray(data.custom) ? readCustom(data.custom.join('\n')) : null;
+    this.custom = read?.ok ? { id: customId(read.rows), level: read.level, more: data.more === true } : null;
     this.phase = 'play';
     this.queue = [];
     this.repeat.reset();
@@ -98,8 +105,8 @@ export class GameScene extends Phaser.Scene {
     drawGrid(this, WIDTH, HEIGHT);
     this.makeTextures();
     this.progress = loadProgress();
-    const def = LEVELS[this.index];
-    this.level = parseLevel(def.map);
+    this.customBests = this.custom ? loadCustomBests() : {};
+    this.level = this.custom ? this.custom.level : parseLevel(LEVELS[this.index].map);
     this.puzzle = new Puzzle(this.level);
     this.live = liveCells(this.level);
 
@@ -131,7 +138,8 @@ export class GameScene extends Phaser.Scene {
     // A button still held from the level select would otherwise count as a fresh press.
     this.readyAt = this.time.now + 250;
     this.refreshHud();
-    showBanner(this, `${this.index + 1}. ${def.name.toUpperCase()}`, NEON.orange, HEIGHT / 2);
+    const title = this.custom ? (this.custom.more ? 'FIRST LEVEL OF THE SET' : 'CUSTOM LEVEL') : `${this.index + 1}. ${LEVELS[this.index].name.toUpperCase()}`;
+    showBanner(this, title, NEON.orange, HEIGHT / 2);
   }
 
   // ---------------------------------------------------------------- input
@@ -341,8 +349,16 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'solved';
     this.stopThinking();
     this.queue = [];
-    const def = LEVELS[this.index];
     const moves = this.puzzle.moves;
+    if (this.custom) {
+      // A custom level keeps its own best and nothing else: no score, no play counted, no trophies.
+      const { bests, improved } = recordCustomSolve(this.customBests, this.custom.id, moves);
+      this.customBests = bests;
+      if (improved) saveCustomBests(bests);
+      this.celebrate(improved ? 'SOLVED  NEW BEST' : 'SOLVED', NEON.green);
+      return;
+    }
+    const def = LEVELS[this.index];
     const { progress, improved } = recordSolve(this.progress, def.name, moves);
     this.progress = progress;
     if (improved) saveProgress(progress);
@@ -356,17 +372,25 @@ export class GameScene extends Phaser.Scene {
     if (this.index + 1 < LEVELS.length) finishRun(GAME_ID, totalScore(progress));
 
     const atPar = moves <= def.par;
-    const message = atPar ? 'PAR! PERFECT' : improved ? 'SOLVED  NEW BEST' : 'SOLVED';
+    this.celebrate(atPar ? 'PAR! PERFECT' : improved ? 'SOLVED  NEW BEST' : 'SOLVED', atPar ? NEON.yellow : NEON.green);
+  }
+
+  /** The solved banner and fanfare, then on to what comes next. */
+  private celebrate(message: string, color: number): void {
     this.time.delayedCall(STEP_MS, () => {
-      showBanner(this, message, atPar ? NEON.yellow : NEON.green, HEIGHT / 2);
+      showBanner(this, message, color, HEIGHT / 2);
       [523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 110, () => tone({ freq: f, duration: 0.16, type: 'triangle', volume: 0.08 })));
       if (!reducedMotion()) for (const c of this.crates) this.tweens.add({ targets: c.box, scale: 1.12, duration: 160, yoyo: true, delay: 80 });
     });
     this.time.delayedCall(SOLVED_MS, () => this.next());
   }
 
-  /** On to the next level, or, after the last one, the summary on the shared game-over screen. */
+  /** On to the next level, or, after the last one, the summary on the shared game-over screen. A custom level goes back to the level select. */
   private next(): void {
+    if (this.custom) {
+      fadeToScene(this, SELECT_SCENE, { custom: true });
+      return;
+    }
     if (this.index + 1 < LEVELS.length) {
       this.cameras.main.fadeOut(250, 5, 5, 13);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart({ level: this.index + 1 }));
@@ -526,14 +550,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private makeHud(): void {
-    const def = LEVELS[this.index];
-    this.add.text(40, 20, `LEVEL ${this.index + 1} / ${LEVELS.length}`, HUD_LABEL_STYLE);
+    const def = this.custom ? { name: 'Pasted', par: 0 } : LEVELS[this.index];
+    this.add.text(40, 20, this.custom ? 'CUSTOM LEVEL' : `LEVEL ${this.index + 1} / ${LEVELS.length}`, HUD_LABEL_STYLE);
     this.add.text(40, 36, def.name.toUpperCase(), { ...HUD_STYLE, fontSize: '14px', color: hex(NEON.orange) });
     this.add.text(330, 20, 'MOVES', HUD_LABEL_STYLE);
     this.movesText = this.add.text(330, 36, '0', HUD_STYLE);
     this.add.text(450, 20, 'PUSHES', HUD_LABEL_STYLE);
     this.pushesText = this.add.text(450, 36, '0', HUD_STYLE);
-    this.add.text(WIDTH - 150, 20, `PAR ${def.par}`, HUD_LABEL_STYLE);
+    this.add.text(WIDTH - 150, 20, this.custom ? 'NO PAR' : `PAR ${def.par}`, HUD_LABEL_STYLE);
     this.bestText = this.add.text(WIDTH - 150, 36, '', HUD_STYLE);
     const help = isTouchDevice() ? 'SWIPE TO MOVE' : `UNDO Z / BACKSPACE    HINT H    RESTART R    PAUSE ${keyLabel('pause')}`;
     this.add.text(WIDTH / 2, HEIGHT - 30, help, HUD_LABEL_STYLE).setOrigin(0.5);
@@ -543,7 +567,7 @@ export class GameScene extends Phaser.Scene {
   private refreshHud(): void {
     this.movesText.setText(String(this.puzzle.moves));
     this.pushesText.setText(String(this.puzzle.pushes));
-    const best = this.progress[LEVELS[this.index].name];
+    const best = this.custom ? this.customBests[this.custom.id] : this.progress[LEVELS[this.index].name];
     this.bestText.setText(best === undefined ? 'BEST -' : `BEST ${best}`);
   }
 }

@@ -1,0 +1,85 @@
+/* The custom level panel (games/crates/custom-panel.ts): a box to paste a level into. */
+.crates-custom-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(5 5 13 / 0.8);
+}
+
+.crates-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(460px, 100%);
+  max-height: 100%;
+  padding: 18px;
+  overflow: auto;
+  touch-action: auto;
+  border: 1px solid #ff8a3d;
+  border-radius: 14px;
+  background: rgb(5 5 13 / 0.96);
+  box-shadow: 0 0 28px -8px #ff8a3d;
+  color: #e8e8ff;
+  font: 14px system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-align: center;
+}
+
+.crates-custom strong {
+  color: #ff8a3d;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.crates-custom p {
+  margin: 0;
+  color: #b8b8dc;
+  font-size: 13px;
+}
+
+/* The page turns text selection and touch gestures off for the game; this box is there to be typed and pasted into. */
+.crates-custom-text {
+  width: 100%;
+  min-height: 9em;
+  padding: 10px;
+  border: 1px solid #8a8ab8;
+  border-radius: 8px;
+  background: #0c0c1c;
+  color: #e8e8ff;
+  font: 14px/1.15 ui-monospace, monospace;
+  white-space: pre;
+  resize: none;
+  touch-action: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.crates-custom-text:focus-visible {
+  border-color: #ff8a3d;
+  outline: none;
+}
+
+.crates-custom p.crates-custom-status {
+  min-height: 2.6em;
+  color: #e8e8ff;
+}
+
+.crates-custom p.crates-custom-status.bad {
+  color: #ff8ab8;
+}
+
+.crates-custom-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.crates-custom .game-button {
+  min-width: 96px;
+  padding: 8px 16px;
+  opacity: 1;
+}
