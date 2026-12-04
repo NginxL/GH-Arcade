@@ -45,6 +45,7 @@ describe('the extras of the games', () => {
       'Astro Blaster',
       'Neon Crates',
       'Neon Mines',
+      'Neon Nonogram',
       'Neon Pinball',
       'Neon Stack',
     ]);
@@ -65,6 +66,7 @@ describe('the extras of the games', () => {
     expect(extraButtonUses(3)).toEqual([
       { game: 'Neon Crates', control: 'Restart level' },
       { game: 'Neon Mines', control: 'Flag' },
+      { game: 'Neon Nonogram', control: 'Mark X' },
       { game: 'Neon Stack', control: 'Hold' },
     ]);
     expect(extraKeyUses(67)).toEqual([{ game: 'Neon Stack', control: 'Hold' }]);

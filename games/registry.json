@@ -267,5 +267,18 @@
     "accent": "#5b8cff",
     "controls": "Mouse or tap to aim and fire / arrows + Space / gamepad",
     "thumbnail": "thumbs/guard.jpg"
+  },
+  {
+    "slug": "nonogram",
+    "title": "Neon Nonogram",
+    "description": "Picture-logic puzzles: use the number clues on every row and column to fill in the hidden picture. Every puzzle solves by pure logic, in three sizes plus a daily.",
+    "tags": [
+      "puzzle",
+      "logic",
+      "daily"
+    ],
+    "accent": "#b388ff",
+    "controls": "Arrows + Space + X / drag with mouse or touch / gamepad",
+    "thumbnail": "thumbs/nonogram.jpg"
   }
 ]
