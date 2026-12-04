@@ -15,6 +15,7 @@ export class MenuScene extends Phaser.Scene {
     buildMenu(this, {
       gameId: GAME_ID,
       title: ['__TITLE__', 'GAME'],
+      // For a Daily mode, pass `modes` here: CONTRIBUTING.md lists the four steps under "Daily mode".
       help: `Move: ${helpKeys(['left', 'right', 'up', 'down'], 'arrows / WASD')} / stick / hold the screen\nCollect as many dots as you can before time runs out    Pause: ${helpKeys('pause', 'P')} / Start`,
     });
   }
