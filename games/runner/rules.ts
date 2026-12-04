@@ -95,3 +95,15 @@ export function metresRun(distance: number): number {
 export function runScore(distance: number, coinsTaken: number): number {
   return metresRun(distance) + coinsTaken * COIN_POINTS;
 }
+
+/** How long after a touch a downward swipe still takes back the jump that touch started, in ms. */
+export const HOP_UNDO_MS = 150;
+
+/**
+ * On touch, a jump starts the moment a finger lands, so a swipe down to slide begins with a hop.
+ * True when that hop should be taken back: the swipe was recognised soon after the touch, the touch
+ * began on the ground, only that one jump has happened since, and there is ground to return to.
+ */
+export function undoesHop(msSinceTouch: number, touchedOnGround: boolean, jumpsLeft: number, overGap: boolean): boolean {
+  return touchedOnGround && jumpsLeft === 1 && !overGap && msSinceTouch >= 0 && msSinceTouch <= HOP_UNDO_MS;
+}

@@ -5,6 +5,8 @@ import {
   DRONE_H,
   droneOverhead,
   gapUnder,
+  HOP_UNDO_MS,
+  undoesHop,
   hitsGapWall,
   hitsObstacle,
   landsOnGround,
@@ -126,5 +128,20 @@ describe('score', () => {
     expect(metresRun(PX_PER_METRE * 10 + 5)).toBe(10);
     expect(runScore(PX_PER_METRE * 10 + 5, 0)).toBe(10);
     expect(runScore(PX_PER_METRE * 10, 3)).toBe(10 + 3 * COIN_POINTS);
+  });
+});
+
+describe('undoesHop', () => {
+  it('takes back the hop of a quick swipe that began on the ground', () => {
+    expect(undoesHop(80, true, 1, false)).toBe(true);
+    expect(undoesHop(HOP_UNDO_MS, true, 1, false)).toBe(true);
+  });
+
+  it('leaves a late swipe, an air touch, a double jump and a gap alone', () => {
+    expect(undoesHop(HOP_UNDO_MS + 1, true, 1, false)).toBe(false);
+    expect(undoesHop(80, false, 1, false)).toBe(false);
+    expect(undoesHop(80, true, 0, false)).toBe(false);
+    expect(undoesHop(80, true, 2, false)).toBe(false);
+    expect(undoesHop(80, true, 1, true)).toBe(false);
   });
 });

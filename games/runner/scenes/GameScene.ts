@@ -40,6 +40,7 @@ import {
   playerBox,
   runScore,
   touchesCoin,
+  undoesHop,
 } from '../rules';
 import { getHighScore, trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
@@ -120,6 +121,9 @@ export class GameScene extends Phaser.Scene {
   private controls!: ArcadeControls;
   private pause!: PauseController;
   private pointerStartY: number | null = null;
+  /** When the current touch began (on the run's clock) and whether the runner was on the ground then. */
+  private touchAt = 0;
+  private touchOnGround = false;
 
   constructor() {
     super(SCENE.game);
@@ -206,6 +210,8 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.pause.isPaused) return;
       this.pointerStartY = p.y;
+      this.touchAt = this.elapsed;
+      this.touchOnGround = this.grounded || this.coyote > 0;
       this.queueJump();
       this.jumpHeld = true;
     });
@@ -215,6 +221,14 @@ export class GameScene extends Phaser.Scene {
         this.pointerStartY = null;
         this.jumpHeld = false;
         this.touchSlide = TOUCH_SLIDE_MS;
+        // A quick swipe meant "slide", not "jump then slide": put the runner back on the ground.
+        if (!this.grounded && undoesHop(this.elapsed - this.touchAt, this.touchOnGround, this.jumpsLeft, gapUnder(this.distance, this.gaps))) {
+          this.y = GROUND_Y;
+          this.vy = 0;
+          this.grounded = true;
+          this.jumpsLeft = 2;
+        }
+        this.jumpBuffer = 0;
         this.dive();
       }
     });
