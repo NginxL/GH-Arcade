@@ -2,6 +2,12 @@
 
 Notable changes to GH Arcade, newest first. The site deploys from `main` on every push, so there are no version numbers; entries are grouped by date. The [roadmap](README.md#roadmap) lists what is planned.
 
+## 2026-12-03
+
+### Added
+
+- **Neon Circuit:** a wire-rotation puzzle. Turn the tiles until power from the source reaches the whole board; boards grow from 5x5 to 12x9 against a clock that gains time with each solve. Has a Daily mode.
+
 ## 2026-11-18
 
 ### Added

@@ -215,5 +215,18 @@
     "accent": "#ffb000",
     "controls": "Arrows + Space / drag / gamepad",
     "thumbnail": "thumbs/tanks.jpg"
+  },
+  {
+    "slug": "circuit",
+    "title": "Neon Circuit",
+    "description": "Turn the wire tiles until power from the source lights every one. Each solved board adds time and brings a bigger grid, so race the clock or take on the daily run.",
+    "tags": [
+      "puzzle",
+      "logic",
+      "daily"
+    ],
+    "accent": "#3df5ff",
+    "controls": "Click or tap / arrows + Space / gamepad",
+    "thumbnail": "thumbs/circuit.jpg"
   }
 ]
