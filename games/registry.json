@@ -254,5 +254,18 @@
     "accent": "#ff5ecb",
     "controls": "Arrows / WASD / d-pad, or tap a pad",
     "thumbnail": "thumbs/echo.jpg"
+  },
+  {
+    "slug": "guard",
+    "title": "Sky Guard",
+    "description": "Defend five domes from falling meteors and warheads. Every shot costs charge, and anything caught in a blast bursts too, so chain them for a rising multiplier.",
+    "tags": [
+      "shooter",
+      "defense",
+      "daily"
+    ],
+    "accent": "#5b8cff",
+    "controls": "Mouse or tap to aim and fire / arrows + Space / gamepad",
+    "thumbnail": "thumbs/guard.jpg"
   }
 ]
