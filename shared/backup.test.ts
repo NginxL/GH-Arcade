@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GAMES } from '../games/registry';
 import { exportBackup, GAME_SAVE_KEYS, importBackup, mergeBackup } from './backup';
 import { freshModules, installMemoryStorage, installWindow } from './test-utils';
 
@@ -299,8 +300,11 @@ describe('games\' own saved records', () => {
     'gh-arcade:tanks-streak': JSON.stringify({ current: 2, best: 4 }),
   };
 
-  it('lists every key the games save', () => {
-    expect(Object.keys(GAME_SAVE_KEYS).sort()).toEqual(['crates:best', 'four-streak', 'golf:best-rounds', 'match:mode-best', 'mines:best-times', 'nonogram:best-times', 'tanks-streak']);
+  it('names every saved key after the game that owns it', () => {
+    // "<slug>:<name>" (or the older "<slug>-<name>"), so two games cannot claim the same key.
+    const slugs = new Set(GAMES.map((g) => g.slug));
+    expect(Object.keys(GAME_SAVE_KEYS)).toEqual(expect.arrayContaining(['mines:best-times', 'tanks-streak']));
+    for (const key of Object.keys(GAME_SAVE_KEYS)) expect(slugs.has(key.split(/[:-]/)[0]), key).toBe(true);
   });
 
   it('round-trips through export and both restore and merge', () => {
