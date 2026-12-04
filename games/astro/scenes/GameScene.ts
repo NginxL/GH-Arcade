@@ -1,34 +1,49 @@
 import Phaser from 'phaser';
 import {
-  BULLET_LIFE_S,
-  BULLET_SPEED,
-  DRAG_PER_SECOND,
   EXTRA_LIFE_EVERY,
   FIRE_COOLDOWN_MS,
-  FIRST_WAVE_ROCKS,
   GAME_ID,
   HEIGHT,
   INVULNERABLE_MS,
   MAX_BULLETS,
-  MAX_SPEED,
-  MAX_WAVE_ROCKS,
   RESPAWN_DELAY_MS,
   ROCKS,
   type RockSize,
-  SHIP_RADIUS,
   START_LIVES,
-  THRUST,
-  TURN_SPEED,
   UFO_FIRE_MS,
-  UFO_FIRST_WAVE,
   UFO_POINTS,
-  UFO_RADIUS,
-  UFO_SPAWN_MS,
-  UFO_SPEED,
   WARP_COOLDOWN_MS,
   WIDTH,
 } from '../config';
 import { EXTRA_CONTROLS } from '../controls';
+import {
+  beatInterval,
+  type Body,
+  type Bullet,
+  bulletHitsRock,
+  bulletHitsShip,
+  bulletHitsUfo,
+  earnsExtraLife,
+  flyShip,
+  makeRock,
+  moveBullet,
+  moveRock,
+  moveUfo,
+  type Rock,
+  rockPoints,
+  shipBullet,
+  shipHitsRock,
+  shipHitsUfo,
+  spawnUfo,
+  splitSize,
+  type Ufo,
+  ufoBullet,
+  ufoMayCome,
+  ufoWait,
+  warpSpot,
+  waveRockCount,
+  waveRockSpot,
+} from '../rules';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
@@ -42,26 +57,6 @@ import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach, unlock } = trophiesFor<typeof TROPHIES>();
 
-interface Body {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-}
-interface Bullet extends Body {
-  life: number;
-  hostile: boolean;
-}
-interface Rock extends Body {
-  size: RockSize;
-  angle: number;
-  spin: number;
-  shape: number[];
-}
-interface Ufo extends Body {
-  fireIn: number;
-  wobble: number;
-}
 interface Debris extends Body {
   angle: number;
   spin: number;
@@ -72,19 +67,6 @@ interface Debris extends Body {
 type Extra = keyof typeof EXTRA_CONTROLS;
 
 const TAU = Math.PI * 2;
-
-function wrap(b: Body, margin: number): void {
-  if (b.x < -margin) b.x += WIDTH + margin * 2;
-  else if (b.x > WIDTH + margin) b.x -= WIDTH + margin * 2;
-  if (b.y < -margin) b.y += HEIGHT + margin * 2;
-  else if (b.y > HEIGHT + margin) b.y -= HEIGHT + margin * 2;
-}
-
-function hit(a: Body, ar: number, b: Body, br: number): boolean {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return dx * dx + dy * dy < (ar + br) * (ar + br);
-}
 
 export class GameScene extends Phaser.Scene {
   private ship = { x: WIDTH / 2, y: HEIGHT / 2, vx: 0, vy: 0, angle: -Math.PI / 2 };
@@ -138,7 +120,7 @@ export class GameScene extends Phaser.Scene {
     this.rocks = [];
     this.debris = [];
     this.ufo = null;
-    this.ufoTimer = this.dice('ufo').between(...UFO_SPAWN_MS);
+    this.ufoTimer = ufoWait(this.dice('ufo'));
     this.score = 0;
     this.lives = START_LIVES;
     this.nextExtraLife = EXTRA_LIFE_EVERY;
@@ -189,18 +171,12 @@ export class GameScene extends Phaser.Scene {
   private nextWave(): void {
     this.wave++;
     reach('astro.wave5', this.wave);
-    this.waveRocks = Math.min(FIRST_WAVE_ROCKS + this.wave - 1, MAX_WAVE_ROCKS);
+    this.waveRocks = waveRockCount(this.wave);
     // Each wave has its own sequence, so how long a wave took never changes the next one.
     const dice = this.dice(`wave:${this.wave}`);
     for (let i = 0; i < this.waveRocks; i++) {
-      // Away from the ship. A spot too close moves half the field over instead of being drawn again,
-      // so every rock takes the same number of draws and a Daily wave stays in step for everyone.
-      let x = dice.between(0, WIDTH);
-      let y = dice.between(0, HEIGHT);
-      if (Phaser.Math.Distance.Between(x, y, this.ship.x, this.ship.y) < 220) {
-        x = (x + WIDTH / 2) % WIDTH;
-        y = (y + HEIGHT / 2) % HEIGHT;
-      }
+      // Away from the ship, and always the same number of draws per rock (see waveRockSpot).
+      const { x, y } = waveRockSpot(dice, this.ship);
       this.addRock(x, y, 3, dice);
     }
     this.waveClearing = false;
@@ -210,20 +186,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Adds a rock. `dice` is the wave's own for the rocks a wave opens with; pieces of a split rock share one. */
   private addRock(x: number, y: number, size: RockSize, dice: Dice = this.dice('split')): void {
-    const { speed } = ROCKS[size];
-    const dir = dice.float(0, TAU);
-    const v = dice.float(speed[0], speed[1]) * (1 + Math.min(this.wave - 1, 8) * 0.04);
-    const points = 9 + size * 2;
-    this.rocks.push({
-      x,
-      y,
-      vx: Math.cos(dir) * v,
-      vy: Math.sin(dir) * v,
-      size,
-      angle: dice.float(0, TAU),
-      spin: dice.float(-1.2, 1.2),
-      shape: Array.from({ length: points }, () => dice.float(0.72, 1.08)),
-    });
+    this.rocks.push(makeRock(x, y, size, this.wave, dice));
   }
 
   // ---------------------------------------------------------------- loop
@@ -254,28 +217,15 @@ export class GameScene extends Phaser.Scene {
   private updateShip(dt: number, deltaMs: number): void {
     const c = this.controls;
     const s = this.ship;
-    s.angle += c.axisX * TURN_SPEED * dt;
     this.thrusting = c.isDown('up') || c.axisY < -0.4;
+    flyShip(s, c.axisX, this.thrusting, dt);
     if (this.thrusting) {
-      s.vx += Math.cos(s.angle) * THRUST * dt;
-      s.vy += Math.sin(s.angle) * THRUST * dt;
       this.thrustSound -= deltaMs;
       if (this.thrustSound <= 0) {
         noise(0.08, 0.025);
         this.thrustSound = 90;
       }
     }
-    const drag = Math.pow(DRAG_PER_SECOND, dt);
-    s.vx *= drag;
-    s.vy *= drag;
-    const speed = Math.hypot(s.vx, s.vy);
-    if (speed > MAX_SPEED) {
-      s.vx *= MAX_SPEED / speed;
-      s.vy *= MAX_SPEED / speed;
-    }
-    s.x += s.vx * dt;
-    s.y += s.vy * dt;
-    wrap(s, SHIP_RADIUS);
 
     this.invulnerable = Math.max(0, this.invulnerable - deltaMs);
     this.fireCooldown -= deltaMs;
@@ -287,15 +237,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private fire(): void {
-    const s = this.ship;
-    this.bullets.push({
-      x: s.x + Math.cos(s.angle) * SHIP_RADIUS,
-      y: s.y + Math.sin(s.angle) * SHIP_RADIUS,
-      vx: s.vx + Math.cos(s.angle) * BULLET_SPEED,
-      vy: s.vy + Math.sin(s.angle) * BULLET_SPEED,
-      life: BULLET_LIFE_S,
-      hostile: false,
-    });
+    this.bullets.push(shipBullet(this.ship));
     this.fireCooldown = FIRE_COOLDOWN_MS;
     tone({ freq: 1200, toFreq: 500, duration: 0.07, type: 'square', volume: 0.04 });
   }
@@ -305,8 +247,9 @@ export class GameScene extends Phaser.Scene {
     const s = this.ship;
     this.burst.setParticleTint(NEON.purple);
     this.burst.explode(16, s.x, s.y);
-    s.x = this.dice('warp').between(60, WIDTH - 60);
-    s.y = this.dice('warp').between(60, HEIGHT - 60);
+    const spot = warpSpot(this.dice('warp'));
+    s.x = spot.x;
+    s.y = spot.y;
     s.vx = 0;
     s.vy = 0;
     this.invulnerable = Math.max(this.invulnerable, 600);
@@ -316,43 +259,27 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateBullets(dt: number): void {
-    for (const b of this.bullets) {
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      b.life -= dt;
-      wrap(b, 2);
-    }
+    for (const b of this.bullets) moveBullet(b, dt);
     this.bullets = this.bullets.filter((b) => b.life > 0);
   }
 
   private updateRocks(dt: number): void {
-    for (const r of this.rocks) {
-      r.x += r.vx * dt;
-      r.y += r.vy * dt;
-      r.angle += r.spin * dt;
-      wrap(r, ROCKS[r.size].radius);
-    }
+    for (const r of this.rocks) moveRock(r, dt);
   }
 
   private updateUfo(dt: number, deltaMs: number): void {
     if (!this.ufo) {
-      if (this.wave >= UFO_FIRST_WAVE && !this.over && !this.waveClearing && this.rocks.length > 0) {
+      if (ufoMayCome(this.wave, this.rocks.length, this.over, this.waveClearing)) {
         this.ufoTimer -= deltaMs;
         if (this.ufoTimer <= 0) this.spawnUfo();
       }
       return;
     }
     const u = this.ufo;
-    u.wobble += dt;
-    u.vy = Math.sin(u.wobble * 1.8) * 70;
-    u.x += u.vx * dt;
-    u.y += u.vy * dt;
-    if (u.y < UFO_RADIUS) u.y += HEIGHT - UFO_RADIUS * 2;
-    if (u.y > HEIGHT - UFO_RADIUS) u.y -= HEIGHT - UFO_RADIUS * 2;
     // It crosses the screen once, then leaves.
-    if (u.x < -UFO_RADIUS * 2 || u.x > WIDTH + UFO_RADIUS * 2) {
+    if (moveUfo(u, dt)) {
       this.ufo = null;
-      this.ufoTimer = this.dice('ufo').between(...UFO_SPAWN_MS);
+      this.ufoTimer = ufoWait(this.dice('ufo'));
       return;
     }
     // Warbling siren.
@@ -362,24 +289,14 @@ export class GameScene extends Phaser.Scene {
     u.fireIn -= deltaMs;
     if (u.fireIn <= 0 && this.alive) {
       // Aims at the player, with some spread that tightens in later waves.
-      const spread = Math.max(0.5 - this.wave * 0.04, 0.12);
-      const a = Math.atan2(this.ship.y - u.y, this.ship.x - u.x) + this.dice('ufo').float(-spread, spread);
-      this.bullets.push({ x: u.x, y: u.y, vx: Math.cos(a) * 320, vy: Math.sin(a) * 320, life: 1.6, hostile: true });
+      this.bullets.push(ufoBullet(u, this.ship, this.wave, this.dice('ufo')));
       u.fireIn = UFO_FIRE_MS;
       tone({ freq: 400, toFreq: 200, duration: 0.1, type: 'sawtooth', volume: 0.04 });
     }
   }
 
   private spawnUfo(): void {
-    const fromLeft = this.dice('ufo').chance(0.5);
-    this.ufo = {
-      x: fromLeft ? -UFO_RADIUS : WIDTH + UFO_RADIUS,
-      y: this.dice('ufo').between(80, HEIGHT - 80),
-      vx: (fromLeft ? 1 : -1) * UFO_SPEED * (1 + Math.min(this.wave, 10) * 0.03),
-      vy: 0,
-      fireIn: 800,
-      wobble: 0,
-    };
+    this.ufo = spawnUfo(this.wave, this.dice('ufo'));
   }
 
   private updateDebris(dt: number): void {
@@ -397,8 +314,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.alive || this.rocks.length === 0) return;
     this.beatTimer -= deltaMs;
     if (this.beatTimer > 0) return;
-    const ratio = Math.min(this.rocks.length / (this.waveRocks * 3), 1);
-    this.beatTimer = 250 + ratio * 650;
+    this.beatTimer = beatInterval(this.rocks.length, this.waveRocks);
     this.beatHigh = !this.beatHigh;
     tone({ freq: this.beatHigh ? 110 : 98, duration: 0.09, type: 'square', volume: 0.05 });
   }
@@ -409,17 +325,17 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.bullets) {
       if (b.life <= 0) continue;
       for (const r of this.rocks) {
-        if (r.size && hit(b, 2, r, ROCKS[r.size].radius * 0.92)) {
+        if (r.size && bulletHitsRock(b, r)) {
           b.life = 0;
           this.breakRock(r, !b.hostile);
           break;
         }
       }
-      if (b.life > 0 && !b.hostile && this.ufo && hit(b, 2, this.ufo, UFO_RADIUS)) {
+      if (b.life > 0 && this.ufo && bulletHitsUfo(b, this.ufo)) {
         b.life = 0;
         this.destroyUfo(true);
       }
-      if (b.life > 0 && b.hostile && this.alive && this.invulnerable <= 0 && hit(b, 2, this.ship, SHIP_RADIUS * 0.8)) {
+      if (b.life > 0 && this.alive && this.invulnerable <= 0 && bulletHitsShip(b, this.ship)) {
         b.life = 0;
         this.killShip();
       }
@@ -428,13 +344,13 @@ export class GameScene extends Phaser.Scene {
 
     if (this.alive && this.invulnerable <= 0) {
       for (const r of this.rocks) {
-        if (hit(this.ship, SHIP_RADIUS * 0.8, r, ROCKS[r.size].radius * 0.85)) {
+        if (shipHitsRock(this.ship, r)) {
           this.breakRock(r, true);
           this.killShip();
           break;
         }
       }
-      if (this.alive && this.ufo && hit(this.ship, SHIP_RADIUS, this.ufo, UFO_RADIUS)) {
+      if (this.alive && this.ufo && shipHitsUfo(this.ship, this.ufo)) {
         this.destroyUfo(true);
         this.killShip();
       }
@@ -445,15 +361,15 @@ export class GameScene extends Phaser.Scene {
   private breakRock(r: Rock, scored: boolean): void {
     const size = r.size;
     if (scored) {
-      this.addScore(ROCKS[size].points, r.x, r.y);
+      this.addScore(rockPoints(size), r.x, r.y);
       addCounter('astro.rocks');
     }
     this.burst.setParticleTint(size === 3 ? NEON.orange : size === 2 ? NEON.yellow : NEON.white);
     this.burst.explode(6 + size * 6, r.x, r.y);
     noise(0.12 + size * 0.08, 0.05 + size * 0.025);
     impact(this, this.controls, 40 + size * 30, 0.002 * size);
-    if (size > 1) {
-      const child = (size - 1) as RockSize;
+    const child = splitSize(size);
+    if (child) {
       this.addRock(r.x, r.y, child);
       this.addRock(r.x, r.y, child);
     }
@@ -471,14 +387,14 @@ export class GameScene extends Phaser.Scene {
     this.burst.explode(30, u.x, u.y);
     noise(0.4, 0.1);
     this.ufo = null;
-    this.ufoTimer = this.dice('ufo').between(...UFO_SPAWN_MS);
+    this.ufoTimer = ufoWait(this.dice('ufo'));
   }
 
   private addScore(points: number, x: number, y: number, color: number = NEON.cyan): void {
     this.score += points;
     reach('astro.score', this.score);
     floatText(this, x, y, `+${points}`, color, 10);
-    if (this.score >= this.nextExtraLife) {
+    if (earnsExtraLife(this.score, this.nextExtraLife)) {
       this.nextExtraLife += EXTRA_LIFE_EVERY;
       this.lives++;
       showBanner(this, 'EXTRA LIFE', NEON.pink, HEIGHT / 2 - 60);

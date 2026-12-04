@@ -1,22 +1,12 @@
 import Phaser from 'phaser';
 import {
   BALL_R,
-  BALL_SAVE_TIME,
   BALLS,
   BUMPER_KICK,
-  FLIPPER_LEN,
   FLIPPER_R,
-  FLIPPER_REST,
-  FLIPPER_SPEED,
-  FLIPPER_UP,
   GAME_ID,
-  GRAVITY,
   HEIGHT,
-  LAUNCH_MAX,
-  LAUNCH_MIN,
   MAX_MULTIPLIER,
-  MAX_SPEED,
-  PLUNGE_CHARGE_TIME,
   POINTS_BANK,
   POINTS_BUMPER,
   POINTS_LANE,
@@ -29,7 +19,37 @@ import {
   WIDTH,
 } from '../config';
 import { EXTRA_CONTROLS } from '../controls';
-import { type Point, type Segment, type Table, tableFor, TABLES } from '../table';
+import {
+  backOnPlunger,
+  type Ball,
+  ballNumber,
+  ballSaveOn,
+  BOUNCE,
+  capSpeed,
+  chargePlunger,
+  collideCircle,
+  collideFlipper,
+  collideSegment,
+  drained,
+  fall,
+  type Flipper,
+  flipperAngle,
+  flipperTip,
+  type Hit,
+  kickAway,
+  launchSpeed,
+  nextMultiplier,
+  offCooldown,
+  overLane,
+  SAVE_USED,
+  saveUntilAfterLaunch,
+  scoreGain,
+  SLING_MIN_IMPACT,
+  STANDUP_MIN_IMPACT,
+  swingFlipper,
+  TARGET_THICK,
+} from '../rules';
+import { type Table, tableFor, TABLES } from '../table';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
@@ -43,28 +63,12 @@ import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
 
-interface Flipper {
-  pivot: Point;
-  /** +1 for the left flipper, -1 for the right, which mirrors every angle. */
-  side: 1 | -1;
-  angle: number;
-  omega: number;
-  held: boolean;
-}
-
-interface Hit {
-  nx: number;
-  ny: number;
-  /** Closing speed along the normal, before the bounce. */
-  impact: number;
-}
-
 type BallState = 'ready' | 'live' | 'over';
 
 export class GameScene extends Phaser.Scene {
   /** The table in play, picked on the menu. */
   private table: Table = TABLES[0];
-  private ball = { x: 0, y: 0, vx: 0, vy: 0 };
+  private ball: Ball = { x: 0, y: 0, vx: 0, vy: 0 };
   private state: BallState = 'ready';
   private charge = 0;
   private flippers: Flipper[] = [];
@@ -145,7 +149,7 @@ export class GameScene extends Phaser.Scene {
 
     this.flippers = this.table.flipperPivots.map((pivot, i) => {
       const side = i === 0 ? 1 : -1;
-      return { pivot, side, angle: this.flipperAngle(side, false), omega: 0, held: false } satisfies Flipper;
+      return { pivot, side, angle: flipperAngle(side, false), omega: 0, held: false } satisfies Flipper;
     });
 
     // Z and / and the shoulder buttons and triggers work the flippers too (controls.ts).
@@ -194,11 +198,6 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerupoutside', release);
   }
 
-  private flipperAngle(side: 1 | -1, up: boolean): number {
-    const a = up ? FLIPPER_UP : FLIPPER_REST;
-    return side === 1 ? a : Math.PI - a;
-  }
-
   private readyBall(): void {
     this.state = 'ready';
     this.charge = 0;
@@ -208,7 +207,7 @@ export class GameScene extends Phaser.Scene {
 
   private updateHud(): void {
     this.scoreText.setText(this.score.toLocaleString());
-    this.ballText.setText(`${Math.min(BALLS - this.ballsLeft + 1, BALLS)} / ${BALLS}`);
+    this.ballText.setText(`${ballNumber(this.ballsLeft)} / ${BALLS}`);
     this.multText.setText(`x${this.multiplier}`);
   }
 
@@ -244,7 +243,7 @@ export class GameScene extends Phaser.Scene {
     const launchSide = getSettings().touch.mirrored ? 1 : -1;
     const plunging = c.isDown('action') || c.isDown('down') || touch.includes(launchSide);
     if (plunging) {
-      this.charge = Math.min(1, this.charge + dt / PLUNGE_CHARGE_TIME);
+      this.charge = chargePlunger(this.charge, dt);
     } else if (this.charge > 0) {
       this.launch();
     }
@@ -253,10 +252,10 @@ export class GameScene extends Phaser.Scene {
 
   private launch(): void {
     this.state = 'live';
-    this.ball.vy = -(LAUNCH_MIN + (LAUNCH_MAX - LAUNCH_MIN) * this.charge);
+    this.ball.vy = -launchSpeed(this.charge);
     this.ball.y = this.table.plungerY;
     this.charge = 0;
-    if (this.saveUntil >= 0) this.saveUntil = this.clock + BALL_SAVE_TIME * 1000;
+    this.saveUntil = saveUntilAfterLaunch(this.saveUntil, this.clock);
     noise(0.12, 0.06);
     tone({ freq: 120, toFreq: 480, duration: 0.15, type: 'sawtooth', volume: 0.05 });
   }
@@ -264,110 +263,49 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- physics
 
   private step(h: number): void {
-    for (const f of this.flippers) {
-      const target = this.flipperAngle(f.side, f.held);
-      const delta = Phaser.Math.Clamp(target - f.angle, -FLIPPER_SPEED * h, FLIPPER_SPEED * h);
-      f.angle += delta;
-      f.omega = delta / h;
-    }
+    for (const f of this.flippers) swingFlipper(f, h);
     if (this.state !== 'live') return;
 
     const b = this.ball;
-    b.vy += GRAVITY * h;
-    b.x += b.vx * h;
-    b.y += b.vy * h;
+    fall(b, h);
 
-    for (const w of this.table.walls) this.collideSegment(w, 0, 0.45);
+    for (const w of this.table.walls) collideSegment(b, w, 0, BOUNCE.wall);
     this.table.slings.forEach((s, i) => {
-      const hit = this.collideSegment(s, 0, 0.5);
-      if (hit && hit.impact > 120) this.kick(hit, SLING_KICK, `sling${i}`, POINTS_SLING, NEON.pink);
+      const hit = collideSegment(b, s, 0, BOUNCE.sling);
+      if (hit && hit.impact > SLING_MIN_IMPACT) this.kick(hit, SLING_KICK, `sling${i}`, POINTS_SLING, NEON.pink);
     });
     this.table.targets.forEach((t, i) => {
       if (!this.targetsUp[i]) return;
-      if (this.collideSegment(t, 3, 0.4)) this.hitTarget(i);
+      if (collideSegment(b, t, TARGET_THICK, BOUNCE.target)) this.hitTarget(i);
     });
     this.table.standups.forEach((s, i) => {
-      const hit = this.collideSegment(s, 3, 0.4);
-      if (hit && hit.impact > 60) this.award(`standup${i}`, POINTS_STANDUP, NEON.green, 250);
+      const hit = collideSegment(b, s, TARGET_THICK, BOUNCE.standup);
+      if (hit && hit.impact > STANDUP_MIN_IMPACT) this.award(`standup${i}`, POINTS_STANDUP, NEON.green, 250);
     });
-    for (const p of this.table.posts) this.collideCircle(p, p.r, 0.5);
+    for (const p of this.table.posts) collideCircle(b, p, p.r, BOUNCE.post);
     this.table.bumpers.forEach((bm, i) => {
-      const hit = this.collideCircle(bm, bm.r, 0.6);
+      const hit = collideCircle(b, bm, bm.r, BOUNCE.bumper);
       if (hit) this.kick(hit, BUMPER_KICK, `bumper${i}`, POINTS_BUMPER, NEON.cyan);
     });
-    for (const f of this.flippers) this.collideFlipper(f);
+    for (const f of this.flippers) collideFlipper(b, f);
     this.table.lanes.forEach((l, i) => {
-      if (!this.lanesLit[i] && Math.hypot(b.x - l.x, b.y - l.y) < l.r + BALL_R) this.lightLane(i);
+      if (!this.lanesLit[i] && overLane(b, l)) this.lightLane(i);
     });
 
-    const speed = Math.hypot(b.vx, b.vy);
-    if (speed > MAX_SPEED) {
-      b.vx *= MAX_SPEED / speed;
-      b.vy *= MAX_SPEED / speed;
-    }
-  }
-
-  /**
-   * Resolves the ball against a thick segment moving with `surface` velocity at the contact point.
-   * Returns the contact normal and closing speed when they touched while approaching.
-   */
-  private collideSegment(s: Segment, thick: number, bounce: number, surface?: (x: number, y: number) => Point): Hit | null {
-    const b = this.ball;
-    const abx = s.b.x - s.a.x;
-    const aby = s.b.y - s.a.y;
-    const t = Phaser.Math.Clamp(((b.x - s.a.x) * abx + (b.y - s.a.y) * aby) / (abx * abx + aby * aby), 0, 1);
-    const px = s.a.x + abx * t;
-    const py = s.a.y + aby * t;
-    return this.resolve(px, py, BALL_R + thick, bounce, surface?.(px, py));
-  }
-
-  private collideCircle(c: Point, r: number, bounce: number): Hit | null {
-    return this.resolve(c.x, c.y, BALL_R + r, bounce);
-  }
-
-  private resolve(px: number, py: number, minDist: number, bounce: number, surface?: Point): Hit | null {
-    const b = this.ball;
-    const dx = b.x - px;
-    const dy = b.y - py;
-    const d2 = dx * dx + dy * dy;
-    if (d2 >= minDist * minDist) return null;
-    const d = Math.sqrt(d2) || 0.0001;
-    const nx = dx / d;
-    const ny = dy / d;
-    b.x = px + nx * minDist;
-    b.y = py + ny * minDist;
-    const sx = surface?.x ?? 0;
-    const sy = surface?.y ?? 0;
-    let rvx = b.vx - sx;
-    let rvy = b.vy - sy;
-    const vn = rvx * nx + rvy * ny;
-    if (vn >= 0) return null;
-    // Soft contacts don't bounce, so a ball resting on a flipper settles instead of jittering.
-    if (vn > -60) bounce = 0;
-    rvx -= (1 + bounce) * vn * nx;
-    rvy -= (1 + bounce) * vn * ny;
-    b.vx = rvx + sx;
-    b.vy = rvy + sy;
-    return { nx, ny, impact: -vn };
-  }
-
-  private collideFlipper(f: Flipper): void {
-    const tip = { x: f.pivot.x + Math.cos(f.angle) * FLIPPER_LEN, y: f.pivot.y + Math.sin(f.angle) * FLIPPER_LEN };
-    // A point on a turning flipper moves at omega x r.
-    this.collideSegment({ a: f.pivot, b: tip }, FLIPPER_R, 0.3, (x, y) => ({ x: -f.omega * (y - f.pivot.y), y: f.omega * (x - f.pivot.x) }));
+    capSpeed(b);
   }
 
   private checkBallOut(): void {
     const b = this.ball;
     if (this.state !== 'live') return;
     // Fell back down the launch lane: set it on the plunger again.
-    if (b.x > this.table.laneInner && b.y > this.table.plungerY && b.vy >= 0) {
+    if (backOnPlunger(b, this.table)) {
       this.readyBall();
       return;
     }
-    if (b.y < HEIGHT + 20) return;
-    if (this.clock < this.saveUntil) {
-      this.saveUntil = -1;
+    if (!drained(b)) return;
+    if (ballSaveOn(this.clock, this.saveUntil)) {
+      this.saveUntil = SAVE_USED;
       showBanner(this, 'BALL SAVED', NEON.green, HEIGHT / 2);
       this.readyBall();
       return;
@@ -378,8 +316,7 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- scoring
 
   private award(key: string, points: number, color: number, cooldownMs = 80): boolean {
-    const last = this.flashAt.get(key) ?? -Infinity;
-    if (this.clock - last < cooldownMs) return false;
+    if (!offCooldown(this.flashAt.get(key), this.clock, cooldownMs)) return false;
     this.flashAt.set(key, this.clock);
     this.addScore(points);
     this.burst.setParticleTint(color);
@@ -388,13 +325,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private kick(hit: Hit, strength: number, key: string, points: number, color: number): void {
-    const b = this.ball;
     // Make sure the ball leaves at least this fast along the normal.
-    const vn = b.vx * hit.nx + b.vy * hit.ny;
-    if (vn < strength) {
-      b.vx += hit.nx * (strength - vn);
-      b.vy += hit.ny * (strength - vn);
-    }
+    kickAway(this.ball, hit, strength);
     if (this.award(key, points, color)) tone({ freq: key.startsWith('bumper') ? 660 : 440, duration: 0.06, type: 'square', volume: 0.06 });
   }
 
@@ -405,7 +337,7 @@ export class GameScene extends Phaser.Scene {
     if (this.targetsUp.some(Boolean)) return;
     unlock('pinball.bank');
     this.addScore(POINTS_BANK);
-    showBanner(this, `BANK CLEARED\n+${POINTS_BANK * this.multiplier}`, NEON.orange, HEIGHT / 2);
+    showBanner(this, `BANK CLEARED\n+${scoreGain(POINTS_BANK, this.multiplier)}`, NEON.orange, HEIGHT / 2);
     this.time.delayedCall(1200, () => (this.targetsUp = this.table.targets.map(() => true)));
   }
 
@@ -419,7 +351,7 @@ export class GameScene extends Phaser.Scene {
     this.addScore(POINTS_LANES_DONE);
     this.lanesLit = this.table.lanes.map(() => false);
     if (this.multiplier < MAX_MULTIPLIER) {
-      this.multiplier++;
+      this.multiplier = nextMultiplier(this.multiplier);
       if (this.multiplier === MAX_MULTIPLIER) unlock('pinball.multi');
       showBanner(this, `MULTIPLIER x${this.multiplier}`, NEON.yellow, HEIGHT / 2);
     }
@@ -428,7 +360,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private addScore(points: number): void {
-    const gained = points * this.multiplier;
+    const gained = scoreGain(points, this.multiplier);
     this.score += gained;
     reach('pinball.score', this.score);
     if (gained >= 1000) floatText(this, this.ball.x, this.ball.y - 20, `+${gained}`, NEON.yellow, 12);
@@ -507,8 +439,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.flippers.forEach((f, i) => {
-      const tx = f.pivot.x + Math.cos(f.angle) * FLIPPER_LEN;
-      const ty = f.pivot.y + Math.sin(f.angle) * FLIPPER_LEN;
+      const { x: tx, y: ty } = flipperTip(f);
       g.lineStyle(FLIPPER_R * 2 + 8, NEON.yellow, 0.15).lineBetween(f.pivot.x, f.pivot.y, tx, ty);
       g.lineStyle(FLIPPER_R * 2, NEON.yellow, 1).lineBetween(f.pivot.x, f.pivot.y, tx, ty);
       // The round ends are Images (see addMovers); the one at the pivot never moves.
@@ -525,7 +456,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Ball save light.
-    if (this.state === 'live' && this.clock < this.saveUntil) {
+    if (this.state === 'live' && ballSaveOn(this.clock, this.saveUntil)) {
       const on = this.saveUntil - this.clock > 2000 || Math.floor(this.clock / 150) % 2 === 0;
       if (on) g.fillStyle(NEON.green, 0.9).fillTriangle(380, 580, 372, 594, 388, 594);
     }

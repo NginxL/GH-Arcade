@@ -1,37 +1,54 @@
 import Phaser from 'phaser';
 import {
-  COL_SPACING,
   COLS,
-  ENEMY_BULLET_SPEED,
   ENEMY_FIRE_MS,
-  FORMATION_TOP,
   GAME_ID,
   HEIGHT,
-  INVASION_Y,
   INVULNERABLE_MS,
-  MAX_ENEMY_BULLETS,
-  MAX_WAVE_DROP,
-  MOTHERSHIP_MS,
-  MOTHERSHIP_POINTS,
-  MOTHERSHIP_SPEED,
   MOTHERSHIP_Y,
-  PLAYER_BULLET_SPEED,
-  PLAYER_SPEED,
   PLAYER_Y,
   RESPAWN_MS,
-  ROW_SPACING,
   ROWS,
   SHIELD_CELL,
-  SHIELD_Y,
   START_LIVES,
-  STEP_BASE_MS,
-  STEP_DOWN,
-  STEP_PER_ALIEN_MS,
-  STEP_X,
-  WAVE_DROP,
   WIDTH,
 } from '../config';
-import { ALIEN_POINTS, type AlienKind, makeSprites, ROW_KINDS } from '../sprites';
+import {
+  alienPoints,
+  alienSpot,
+  buildShields,
+  enemyFireDelay,
+  enemyShotCap,
+  enemyShotGone,
+  enemyShotHitsShip,
+  enemyShotSpeed,
+  eraseShieldBox,
+  firingColumns,
+  type Formation,
+  hitShieldBetween,
+  invasionLanded,
+  lowestInColumn,
+  type Mothership,
+  mothershipPoints,
+  mothershipWait,
+  moveCannon,
+  moveMothership,
+  movePlayerShot,
+  pickFiringColumn,
+  playerShot,
+  type Shield,
+  type Shot,
+  shotHitsAlien,
+  shotHitsMothership,
+  shotsClash,
+  spawnMothership,
+  steerToward,
+  stepFormation,
+  stepInterval,
+  waveClearBonus,
+  waveStartDrop,
+} from '../rules';
+import { type AlienKind, makeSprites, ROW_KINDS } from '../sprites';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
@@ -53,11 +70,6 @@ interface Alien {
   alive: boolean;
 }
 
-interface Shot {
-  x: number;
-  y: number;
-}
-
 interface Ship {
   id: 1 | 2;
   img: Phaser.GameObjects.Image;
@@ -72,31 +84,11 @@ interface Ship {
   lifeIcons: Phaser.GameObjects.Image[];
 }
 
-interface Shield {
-  x: number;
-  y: number;
-  cells: boolean[][];
-}
-
 export interface SiegeData {
   players?: 1 | 2;
   /** Solo only: play today's daily challenge, where enemy fire and the mothership are seeded from the date. */
   daily?: boolean;
 }
-
-/** Shield outline: a bunker with a notch cut into its base. */
-const SHIELD_SHAPE = [
-  '...##########...',
-  '..############..',
-  '.##############.',
-  '################',
-  '################',
-  '################',
-  '################',
-  '#####......#####',
-  '####........####',
-  '####........####',
-];
 
 export class GameScene extends Phaser.Scene {
   private coop = false;
@@ -108,7 +100,7 @@ export class GameScene extends Phaser.Scene {
   private aliens: Alien[] = [];
   private enemyShots: (Shot & { phase: number })[] = [];
   private shields: Shield[] = [];
-  private mothership: { x: number; vx: number } | null = null;
+  private mothership: Mothership | null = null;
 
   private score = 0;
   private wave = 1;
@@ -161,7 +153,7 @@ export class GameScene extends Phaser.Scene {
     this.clearing = false;
     this.touchX = null;
     this.touchFiring = false;
-    this.motherTimer = this.dice('mothership').between(...MOTHERSHIP_MS);
+    this.motherTimer = mothershipWait(this.dice('mothership'));
   }
 
   create(): void {
@@ -248,17 +240,16 @@ export class GameScene extends Phaser.Scene {
   private startWave(): void {
     this.aliens.forEach((a) => a.img.destroy());
     this.fx = 0;
-    this.fy = Math.min((this.wave - 1) * WAVE_DROP, MAX_WAVE_DROP);
+    this.fy = waveStartDrop(this.wave);
     this.dir = 1;
     this.frame = 0;
     this.stepTimer = 0;
-    const startX = (WIDTH - (COLS - 1) * COL_SPACING) / 2;
     const rowColors = [NEON.purple, NEON.pink, NEON.pink, NEON.green, NEON.green];
     this.aliens = [];
     for (let row = 0; row < ROWS; row++) {
       for (let col = 0; col < COLS; col++) {
         const kind = ROW_KINDS[row];
-        const img = this.add.image(startX + col * COL_SPACING, 0, `${kind}0`).setTint(rowColors[row]);
+        const img = this.add.image(alienSpot(col, row, 0, 0).x, 0, `${kind}0`).setTint(rowColors[row]);
         this.aliens.push({ img, kind, col, row, alive: true });
       }
     }
@@ -271,20 +262,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   private placeAliens(): void {
-    const startX = (WIDTH - (COLS - 1) * COL_SPACING) / 2;
     for (const a of this.aliens) {
-      a.img.setPosition(startX + a.col * COL_SPACING + this.fx, FORMATION_TOP + this.fy + a.row * ROW_SPACING);
+      const spot = alienSpot(a.col, a.row, this.fx, this.fy);
+      a.img.setPosition(spot.x, spot.y);
       a.img.setTexture(`${a.kind}${this.frame}`);
     }
   }
 
   private buildShields(): void {
-    const w = SHIELD_SHAPE[0].length * SHIELD_CELL;
-    this.shields = [0, 1, 2, 3].map((i) => ({
-      x: WIDTH * (0.2 + i * 0.2) - w / 2,
-      y: SHIELD_Y,
-      cells: SHIELD_SHAPE.map((row) => [...row].map((c) => c === '#')),
-    }));
+    this.shields = buildShields();
     this.shieldsChanged = true;
   }
 
@@ -314,14 +300,14 @@ export class GameScene extends Phaser.Scene {
     const c = ship.controls;
     let move = c.axisX;
     // Solo touch: glide toward the finger.
-    if (this.touchX !== null) move = Phaser.Math.Clamp((this.touchX - ship.img.x) / 40, -1, 1);
-    ship.img.x = Phaser.Math.Clamp(ship.img.x + move * PLAYER_SPEED * dt, 24, WIDTH - 24);
+    if (this.touchX !== null) move = steerToward(this.touchX, ship.img.x);
+    ship.img.x = moveCannon(ship.img.x, move, dt);
     const invulnerable = this.elapsed < ship.invulnerableUntil;
     ship.img.setAlpha(invulnerable && Math.floor(this.elapsed / 100) % 2 === 0 ? 0.3 : 1);
     const wantsFire = c.justPressed('action') || c.isDown('action') || c.justPressed('up') || this.touchFiring;
     // One shot on screen per cannon: every miss costs you time, as in the classics.
     if (wantsFire && !ship.shot && !this.over) {
-      ship.shot = { x: ship.img.x, y: PLAYER_Y - 16 };
+      ship.shot = playerShot(ship.img.x);
       tone({ freq: 1400, toFreq: 700, duration: 0.07, type: 'square', volume: 0.04 });
     }
   }
@@ -337,20 +323,19 @@ export class GameScene extends Phaser.Scene {
       const s = ship.shot;
       if (!s) continue;
       const fromY = s.y;
-      s.y -= PLAYER_BULLET_SPEED * dt;
-      if (s.y < 30) {
+      if (!movePlayerShot(s, dt)) {
         ship.shot = null;
         continue;
       }
       // Aliens.
-      const hit = this.aliens.find((a) => a.alive && Math.abs(a.img.x - s.x) < a.img.width / 2 + 1 && Math.abs(a.img.y - s.y) < a.img.height / 2 + 4);
+      const hit = this.aliens.find((a) => a.alive && shotHitsAlien(s, this.boxOf(a)));
       if (hit) {
         ship.shot = null;
         this.killAlien(hit);
         continue;
       }
       // Mothership.
-      if (this.mothership && Math.abs(this.mothership.x - s.x) < 26 && Math.abs(MOTHERSHIP_Y - s.y) < 12) {
+      if (this.mothership && shotHitsMothership(s, this.mothership.x)) {
         ship.shot = null;
         this.killMothership();
         continue;
@@ -361,7 +346,7 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       // Shots cancel each other out.
-      const clash = this.enemyShots.findIndex((e) => Math.abs(e.x - s.x) < 6 && Math.abs(e.y - s.y) < 12);
+      const clash = this.enemyShots.findIndex((e) => shotsClash(s, e));
       if (clash >= 0) {
         this.burst.setParticleTint(NEON.white);
         this.burst.explode(6, s.x, s.y);
@@ -371,11 +356,15 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** An alien as the rules see it: its middle and half its size. */
+  private boxOf(a: Alien): { x: number; y: number; hw: number; hh: number } {
+    return { x: a.img.x, y: a.img.y, hw: a.img.width / 2, hh: a.img.height / 2 };
+  }
+
   private killAlien(a: Alien): void {
     a.alive = false;
     a.img.setVisible(false);
-    const points = ALIEN_POINTS[a.kind];
-    this.addScore(points);
+    this.addScore(alienPoints(a.kind));
     this.burst.setParticleTint(a.img.tintTopLeft);
     this.burst.explode(12, a.img.x, a.img.y);
     noise(0.12, 0.06);
@@ -388,7 +377,7 @@ export class GameScene extends Phaser.Scene {
     this.enemyShots = [];
     reach('siege.wave3', this.wave);
     if (this.coop) unlock('siege.coop');
-    const bonus = 100 * this.wave;
+    const bonus = waveClearBonus(this.wave);
     this.addScore(bonus);
     showBanner(this, `WAVE CLEAR\n+${bonus}`, NEON.green);
     playNotes(this, SUCCESS_NOTES, { stepMs: 110, duration: 0.16, type: 'triangle', volume: 0.08 });
@@ -402,63 +391,58 @@ export class GameScene extends Phaser.Scene {
     const alive = this.aliens.filter((a) => a.alive);
     if (!alive.length) return;
     // March faster as the formation thins out and as waves go by.
-    const waveFactor = Math.max(0.55, 1 - (this.wave - 1) * 0.07);
-    const interval = (STEP_BASE_MS + alive.length * STEP_PER_ALIEN_MS) * waveFactor;
+    const interval = stepInterval(alive.length, this.wave);
     this.stepTimer += deltaMs;
     if (this.stepTimer < interval) return;
     this.stepTimer = 0;
 
     const minX = Math.min(...alive.map((a) => a.img.x - a.img.width / 2));
     const maxX = Math.max(...alive.map((a) => a.img.x + a.img.width / 2));
-    if ((this.dir > 0 && maxX + STEP_X > WIDTH - 12) || (this.dir < 0 && minX - STEP_X < 12)) {
-      this.fy += STEP_DOWN;
-      this.dir *= -1;
-    } else {
-      this.fx += STEP_X * this.dir;
-    }
+    const formation: Formation = { fx: this.fx, fy: this.fy, dir: this.dir };
+    stepFormation(formation, minX, maxX);
+    this.fx = formation.fx;
+    this.fy = formation.fy;
+    this.dir = formation.dir;
     this.frame = 1 - this.frame;
     this.placeAliens();
     // The four-note march, lower as it speeds up.
     tone({ freq: [98, 87, 78, 73][this.marchNote++ % 4], duration: 0.09, type: 'square', volume: 0.06 });
 
     // Aliens chew through shields they touch, and the invasion wins if they get low enough.
-    for (const a of alive) this.eraseShieldBox(a.img.x, a.img.y, a.img.width / 2, a.img.height / 2);
+    for (const a of alive) {
+      if (eraseShieldBox(this.shields, this.boxOf(a))) this.shieldsChanged = true;
+    }
     const lowest = Math.max(...alive.map((a) => a.img.y + a.img.height / 2));
-    if (lowest >= INVASION_Y) this.invaded();
+    if (invasionLanded(lowest)) this.invaded();
   }
 
   private updateEnemyFire(deltaMs: number): void {
     this.fireTimer -= deltaMs;
-    if (this.fireTimer > 0 || this.enemyShots.length >= MAX_ENEMY_BULLETS + Math.min(this.wave - 1, 3)) return;
+    if (this.fireTimer > 0 || this.enemyShots.length >= enemyShotCap(this.wave)) return;
     const dice = this.dice('fire');
-    this.fireTimer = Math.max(350, ENEMY_FIRE_MS - (this.wave - 1) * 90) * dice.float(0.6, 1.3);
+    // The wait is rolled first, then the column, then (with a cannon to aim at) the coin for aiming.
+    this.fireTimer = enemyFireDelay(this.wave, dice);
     // A random column fires from its lowest alien; half the time it picks one above a player.
-    const cols = [...new Set(this.aliens.filter((a) => a.alive).map((a) => a.col))];
+    const cols = firingColumns(this.aliens);
     if (!cols.length) return;
     const target = this.ships.find((s) => s.active);
-    let col = dice.pick(cols);
-    if (target && dice.chance(0.5)) {
-      col = cols.reduce((best, c) => {
-        const x = this.aliens.find((a) => a.col === c)!.img.x;
-        const bx = this.aliens.find((a) => a.col === best)!.img.x;
-        return Math.abs(x - target.img.x) < Math.abs(bx - target.img.x) ? c : best;
-      }, col);
-    }
-    const shooter = this.aliens.filter((a) => a.alive && a.col === col).sort((a, b) => b.row - a.row)[0];
+    const columnX = (c: number) => this.aliens.find((a) => a.col === c)!.img.x;
+    const col = pickFiringColumn(cols, columnX, target ? target.img.x : null, dice);
+    const shooter = lowestInColumn(this.aliens, col);
     this.enemyShots.push({ x: shooter.img.x, y: shooter.img.y + 14, phase: Math.random() * 10 });
   }
 
   private updateEnemyShots(dt: number): void {
-    const speed = ENEMY_BULLET_SPEED + Math.min(this.wave - 1, 8) * 15;
+    const speed = enemyShotSpeed(this.wave);
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const e = this.enemyShots[i];
       const fromY = e.y;
       e.y += speed * dt;
       e.phase += dt * 20;
-      let gone = e.y > HEIGHT;
+      let gone = enemyShotGone(e);
       if (!gone && this.hitShieldBetween(e.x, fromY, e.y)) gone = true;
       if (!gone) {
-        const ship = this.ships.find((s) => s.active && this.elapsed >= s.invulnerableUntil && Math.abs(s.img.x - e.x) < 18 && Math.abs(PLAYER_Y - e.y) < 12);
+        const ship = this.ships.find((s) => s.active && this.elapsed >= s.invulnerableUntil && enemyShotHitsShip(e, s.img.x));
         if (ship) {
           gone = true;
           this.killShip(ship);
@@ -473,30 +457,29 @@ export class GameScene extends Phaser.Scene {
       if (this.over || this.clearing) return;
       this.motherTimer -= deltaMs;
       if (this.motherTimer <= 0) {
-        const fromLeft = this.dice('mothership').chance(0.5);
-        this.mothership = { x: fromLeft ? -30 : WIDTH + 30, vx: (fromLeft ? 1 : -1) * MOTHERSHIP_SPEED };
+        this.mothership = spawnMothership(this.dice('mothership'));
         this.motherImg.setVisible(true);
       }
       return;
     }
     const m = this.mothership;
-    m.x += m.vx * dt;
+    const left = moveMothership(m, dt);
     this.motherImg.setPosition(m.x, MOTHERSHIP_Y);
     if (Math.floor(this.elapsed / 160) !== Math.floor((this.elapsed - deltaMs) / 160)) {
       tone({ freq: Math.floor(this.elapsed / 160) % 2 ? 660 : 520, duration: 0.12, type: 'sine', volume: 0.03 });
     }
-    if (m.x < -40 || m.x > WIDTH + 40) this.hideMothership();
+    if (left) this.hideMothership();
   }
 
   private hideMothership(): void {
     this.mothership = null;
     this.motherImg.setVisible(false);
-    this.motherTimer = this.dice('mothership').between(...MOTHERSHIP_MS);
+    this.motherTimer = mothershipWait(this.dice('mothership'));
   }
 
   private killMothership(): void {
     const x = this.mothership!.x;
-    const points = this.dice('mothership').pick(MOTHERSHIP_POINTS);
+    const points = mothershipPoints(this.dice('mothership'));
     this.addScore(points);
     floatText(this, x, MOTHERSHIP_Y, `+${points}`, NEON.pink, 14);
     this.burst.setParticleTint(NEON.pink);
@@ -508,52 +491,11 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- shields
 
-  /**
-   * Tests a shot's whole move this frame, a shield cell at a time from where it was to where it is,
-   * so a fast shot on a slow frame cannot step over the last thin rows of a shield.
-   */
+  /** Tests a shot's whole move this frame against the shields (see the rules); a hit leaves a crater to redraw. */
   private hitShieldBetween(x: number, fromY: number, toY: number): boolean {
-    const steps = Math.max(1, Math.ceil(Math.abs(toY - fromY) / SHIELD_CELL));
-    for (let i = 1; i <= steps; i++) {
-      if (this.hitShield(x, fromY + ((toY - fromY) * i) / steps)) return true;
-    }
-    return false;
-  }
-
-  /** If (x, y) hits a shield cell, blast a small crater around it and return true. */
-  private hitShield(x: number, y: number): boolean {
-    for (const sh of this.shields) {
-      const cx = Math.floor((x - sh.x) / SHIELD_CELL);
-      const cy = Math.floor((y - sh.y) / SHIELD_CELL);
-      if (cy < 0 || cy >= sh.cells.length || cx < 0 || cx >= sh.cells[0].length) continue;
-      if (!sh.cells[cy][cx]) continue;
-      for (let dy = -2; dy <= 2; dy++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          if (Math.abs(dx) + Math.abs(dy) > 2 + (this.dice('shields').chance(0.5) ? 1 : 0)) continue;
-          const row = sh.cells[cy + dy];
-          if (row && cx + dx >= 0 && cx + dx < row.length) row[cx + dx] = false;
-        }
-      }
-      this.shieldsChanged = true;
-      return true;
-    }
-    return false;
-  }
-
-  private eraseShieldBox(x: number, y: number, hw: number, hh: number): void {
-    for (const sh of this.shields) {
-      sh.cells.forEach((row, cy) =>
-        row.forEach((on, cx) => {
-          if (!on) return;
-          const px = sh.x + cx * SHIELD_CELL + SHIELD_CELL / 2;
-          const py = sh.y + cy * SHIELD_CELL + SHIELD_CELL / 2;
-          if (Math.abs(px - x) < hw && Math.abs(py - y) < hh) {
-            row[cx] = false;
-            this.shieldsChanged = true;
-          }
-        }),
-      );
-    }
+    const hit = hitShieldBetween(this.shields, x, fromY, toY, this.dice('shields'));
+    if (hit) this.shieldsChanged = true;
+    return hit;
   }
 
   // ---------------------------------------------------------------- lives and scoring
