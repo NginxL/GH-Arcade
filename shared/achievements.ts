@@ -1,4 +1,5 @@
 import { GAMES } from '../games/registry';
+import { GAME_MANIFESTS } from './game-manifests';
 import { normaliseTop, numberMap, TOP_SIZE, type TopScore } from './saved-shapes';
 import { isRecord, loadJSON, onExternalChange, removeJSON, saveJSON, savedNumber, STORAGE_PREFIX } from './storage';
 import type { Trophy, TrophyDef } from './trophy-types';
@@ -33,21 +34,13 @@ type ThresholdIdOf<T extends readonly TrophyDef[]> = Extract<T[number], { thresh
 // Every game declares its own trophies in games/<slug>/trophies.ts. They are plain data (no Phaser),
 // so collecting them here keeps the hub light. A game that keeps bests of its own (per mode or per
 // difficulty) lists their storage keys as BEST_KEYS there, so "reset best scores" clears them too.
-const perGame = import.meta.glob<{ TROPHIES: readonly TrophyDef[]; BEST_KEYS?: readonly string[] }>('../games/*/trophies.ts', {
-  eager: true,
-});
+// shared/game-manifests.ts reads and checks those files.
 
 /** The storage keys of the bests that games keep beside the arcade's one best score each. */
-export const GAME_BEST_KEYS: string[] = Object.values(perGame).flatMap((mod) => mod.BEST_KEYS ?? []);
+export const GAME_BEST_KEYS: string[] = GAME_MANIFESTS.flatMap((manifest) => manifest.BEST_KEYS ?? []);
 
 export const TROPHIES: Trophy[] = [
-  ...Object.entries(perGame)
-    .filter(([path]) => !path.includes('/_'))
-    .sort(([a], [b]) => a.localeCompare(b))
-    .flatMap(([path, mod]) => {
-      const game = path.split('/').at(-2)!;
-      return mod.TROPHIES.map((t) => ({ ...t, game }));
-    }),
+  ...GAME_MANIFESTS.flatMap((manifest) => manifest.TROPHIES.map((t) => ({ ...t, game: manifest.slug }))),
   ...ARCADE_TROPHIES.map((t) => ({ ...t, game: 'arcade' })),
 ];
 

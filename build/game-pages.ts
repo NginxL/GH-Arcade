@@ -15,8 +15,19 @@ export interface GameInfo {
   thumbnail?: string;
 }
 
+// Where the arcade lives, written once. A fork, a rename or a custom domain changes these lines and
+// nothing else: vite.config.ts, the link previews, 404.html and the tests all read them.
+const OWNER = 'TMHSDigital';
+const REPOSITORY = 'GH-Arcade';
+
+/** The path the site is served under (a GitHub project Pages site lives under its repository name). */
+export const BASE = `/${REPOSITORY}/`;
+
 /** Where the site is published. Link previews and search engines need absolute URLs. */
-export const SITE_URL = 'https://tmhsdigital.github.io/GH-Arcade/';
+export const SITE_URL = `https://${OWNER.toLowerCase()}.github.io${BASE}`;
+
+/** The source repository, linked from the hub's footer (index.html; a test keeps the two in step). */
+export const REPO_URL = `https://github.com/${OWNER}/${REPOSITORY}`;
 
 /** The share image for pages without their own: a grid of game screenshots (public/social.jpg). */
 export const SITE_IMAGE = 'social.jpg';

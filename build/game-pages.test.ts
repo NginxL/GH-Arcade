@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { HtmlTagDescriptor, IndexHtmlTransformContext } from 'vite';
 import registry from '../games/registry.json';
-import { CONTENT_SECURITY_POLICY, gamePages, gamePageTags, gameSlugOf, SITE_IMAGE, SITE_URL } from './game-pages';
+import { BASE, CONTENT_SECURITY_POLICY, gamePages, gamePageTags, gameSlugOf, REPO_URL, SITE_IMAGE, SITE_URL } from './game-pages';
 
 const gamesDir = resolve(import.meta.dirname, '..', 'games');
 const publicDir = resolve(gamesDir, '..', 'public');
@@ -52,13 +52,13 @@ describe('gamePageTags', () => {
   });
 
   it('adds the description, a canonical URL and a link preview with the game thumbnail', () => {
-    const url = 'https://tmhsdigital.github.io/GH-Arcade/games/snake/';
+    const url = `${SITE_URL}games/snake/`;
     expect(meta(tags, 'description')).toBe('Eat and grow.');
     expect(find(tags, 'link', { rel: 'canonical' })?.attrs?.href).toBe(url);
     expect(meta(tags, 'og:url')).toBe(url);
     expect(meta(tags, 'og:title')).toBe('Neon Snake · GH Arcade');
     expect(meta(tags, 'og:description')).toBe('Eat and grow.');
-    expect(meta(tags, 'og:image')).toBe('https://tmhsdigital.github.io/GH-Arcade/thumbs/snake.jpg');
+    expect(meta(tags, 'og:image')).toBe(`${SITE_URL}thumbs/snake.jpg`);
     expect(meta(tags, 'og:type')).toBe('website');
     expect(meta(tags, 'og:site_name')).toBe('GH Arcade');
     expect(meta(tags, 'twitter:card')).toBe('summary_large_image');
@@ -140,12 +140,41 @@ describe('Content-Security-Policy', () => {
   });
 });
 
+describe('the site address', () => {
+  const root = resolve(gamesDir, '..');
+  const config = readFileSync(resolve(root, 'vite.config.ts'), 'utf8');
+  const hub = readFileSync(resolve(root, 'index.html'), 'utf8');
+
+  it('is one absolute address that ends in the base path', () => {
+    expect(BASE).toMatch(/^\/[^/]+\/$/);
+    expect(new URL(SITE_URL).protocol).toBe('https:');
+    expect(new URL(SITE_URL).pathname).toBe(BASE);
+    expect(REPO_URL.endsWith(BASE.slice(0, -1))).toBe(true);
+  });
+
+  it('is not repeated in vite.config.ts, which takes it from the constant', () => {
+    expect(config).toContain('base: BASE');
+    expect(config).not.toContain(BASE);
+    expect(config).not.toContain(new URL(SITE_URL).host);
+  });
+
+  it('matches the source link in the footer of the hub, which is static HTML', () => {
+    const links = hub.match(/https:\/\/github\.com\/[^"\s<]*/g) ?? [];
+    expect(links).toEqual([REPO_URL]);
+  });
+});
+
 describe('404.html', () => {
   const html = readFileSync(resolve(gamesDir, '..', '404.html'), 'utf8');
 
-  it('links back to the hub by an absolute path, since it is served at any depth', () => {
-    expect(html).toContain('href="/GH-Arcade/"');
+  it('links back to the hub by the base path Vite fills in, since it is served at any depth', () => {
+    expect(html).toContain('<a class="install" href="%BASE_URL%">');
     expect(html).not.toMatch(/href="\.\.?\//);
+  });
+
+  it('does not write the site address out itself', () => {
+    expect(html).not.toContain(BASE);
+    expect(html).not.toContain(new URL(SITE_URL).host);
   });
 
   it('keeps itself out of search results', () => {

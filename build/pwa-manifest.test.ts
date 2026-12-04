@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveConfig, type UserConfig } from 'vite';
 import type { ManifestOptions, VitePluginPWAAPI } from 'vite-plugin-pwa';
 import registry from '../games/registry.json';
+import { BASE } from './game-pages';
 
 async function pwaApi(overrides: UserConfig = {}): Promise<VitePluginPWAAPI> {
   const { default: config } = await import('../vite.config');
@@ -35,7 +36,7 @@ describe('PWA manifest shortcuts', () => {
       expect(shortcut).toEqual({
         name: game.title,
         description: game.description,
-        url: `/GH-Arcade/games/${game.slug}/`,
+        url: `${BASE}games/${game.slug}/`,
         icons: [{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png' }],
       });
     }
@@ -50,8 +51,8 @@ describe('PWA manifest shortcuts', () => {
       ],
     }));
     expect((await manifest()).shortcuts).toMatchObject([
-      { name: 'Second game', description: 'Now featured first', url: '/GH-Arcade/games/second/' },
-      { name: 'First game', description: 'Now featured second', url: '/GH-Arcade/games/first/' },
+      { name: 'Second game', description: 'Now featured first', url: `${BASE}games/second/` },
+      { name: 'First game', description: 'Now featured second', url: `${BASE}games/first/` },
     ]);
   });
 });

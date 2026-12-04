@@ -17,8 +17,8 @@
       <p class="eyebrow">Game over</p>
       <h1 class="title">404<span>No cabinet</span></h1>
       <p class="tagline">There is nothing at this address. The game may have moved, or the link has a typo.</p>
-      <!-- Served at any depth, so the link is absolute (base path from vite.config.ts). -->
-      <a class="install" href="/GH-Arcade/">Back to the arcade</a>
+      <!-- Served at any depth, so the link is absolute. Vite fills in the base path (BASE in build/game-pages.ts). -->
+      <a class="install" href="%BASE_URL%">Back to the arcade</a>
     </main>
   </body>
 </html>

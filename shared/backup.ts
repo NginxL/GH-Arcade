@@ -1,3 +1,4 @@
+import { GAME_MANIFESTS } from './game-manifests';
 import { normaliseTop, numberMap } from './saved-shapes';
 import { DEVICE_KEYS, isRecord, savedNumber, STORAGE_PREFIX as PREFIX } from './storage';
 
@@ -26,8 +27,7 @@ export type SaveKeyMerge = 'lower' | 'higher';
  * The keys games save for themselves, collected from SAVE_KEYS in every games/<slug>/trophies.ts,
  * so a backup carries them and a restore or merge accepts them.
  */
-const perGame = import.meta.glob<{ SAVE_KEYS?: Readonly<Record<string, SaveKeyMerge>> }>('../games/*/trophies.ts', { eager: true });
-export const GAME_SAVE_KEYS: Readonly<Record<string, SaveKeyMerge>> = Object.assign({}, ...Object.values(perGame).map((mod) => mod.SAVE_KEYS));
+export const GAME_SAVE_KEYS: Readonly<Record<string, SaveKeyMerge>> = Object.assign({}, ...GAME_MANIFESTS.map((manifest) => manifest.SAVE_KEYS));
 const isGameKey = (key: string): boolean => Object.hasOwn(GAME_SAVE_KEYS, key);
 
 export interface Backup {

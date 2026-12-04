@@ -2,6 +2,7 @@ import './hub.css';
 import { GAMES, type GameEntry } from '../../games/registry';
 import { registerOffline } from '../../shared/pwa';
 import { getHighScore, getStats, trophyProgress } from '../../shared/achievements';
+import { GAME_MANIFESTS } from '../../shared/game-manifests';
 import { DAILY_TAG, getDailyBest, playedDaily } from '../../shared/rng';
 import { loadJSON, saveJSON, STORAGE_PREFIX } from '../../shared/storage';
 import { initStorageNotice } from '../../shared/storage-notice';
@@ -33,9 +34,7 @@ let sort: Sort = validSort(loadJSON<unknown>('hub:sort', 'featured'));
 
 // Games whose arcade score is not what a player would call their best (Golf's is a points total)
 // word it themselves through bestLabel in their trophies.ts.
-const bestLabels: Record<string, BestLabel | undefined> = Object.fromEntries(
-  Object.entries(import.meta.glob<{ bestLabel?: BestLabel }>('../../games/*/trophies.ts', { eager: true })).map(([path, mod]) => [path.split('/')[3], mod.bestLabel]),
-);
+const bestLabels: Record<string, BestLabel | undefined> = Object.fromEntries(GAME_MANIFESTS.map((manifest) => [manifest.slug, manifest.bestLabel]));
 
 function card(game: GameEntry, isLastPlayed: boolean): HTMLLIElement {
   const li = document.createElement('li');

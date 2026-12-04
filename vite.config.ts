@@ -2,11 +2,10 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { gamePages } from './build/game-pages.ts';
+import { BASE, gamePages } from './build/game-pages.ts';
 import registry from './games/registry.json' with { type: 'json' };
 
 const root = import.meta.dirname;
-const BASE = '/GH-Arcade/';
 
 // Every games/<slug>/index.html becomes its own page. Folders starting with "_" (e.g. _template) are skipped.
 function discoverGames(): Record<string, string> {
@@ -21,7 +20,7 @@ function discoverGames(): Record<string, string> {
 }
 
 export default defineConfig({
-  // Project Pages site lives at https://tmhsdigital.github.io/GH-Arcade/
+  // The site lives under a base path, set once in build/game-pages.ts beside its full address.
   base: BASE,
   build: {
     target: 'es2020',

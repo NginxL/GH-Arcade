@@ -1,6 +1,7 @@
 import { GAMES } from '../games/registry';
 import type { Binding } from './controls';
 import { keyCodeOf } from './default-keys';
+import { gameModules } from './game-manifests';
 
 export { keyCodeOf };
 
@@ -33,13 +34,7 @@ const perGame = import.meta.glob<{ EXTRA_CONTROLS: Record<string, ExtraControl> 
 const titles = new Map(GAMES.map((g) => [g.slug, g.title]));
 
 /** Every game's extra controls, in the order of the game folders. */
-export const GAME_EXTRAS: GameExtras[] = Object.entries(perGame)
-  .filter(([path]) => !path.includes('/_'))
-  .sort(([a], [b]) => a.localeCompare(b))
-  .map(([path, mod]) => {
-    const slug = path.split('/').at(-2)!;
-    return { game: titles.get(slug) ?? slug, controls: mod.EXTRA_CONTROLS };
-  });
+export const GAME_EXTRAS: GameExtras[] = gameModules(perGame).map(({ slug, mod }) => ({ game: titles.get(slug) ?? slug, controls: mod.EXTRA_CONTROLS }));
 
 function usesOf(matches: (control: ExtraControl) => boolean, extras: GameExtras[]): ExtraUse[] {
   return extras.flatMap(({ game, controls }) =>
