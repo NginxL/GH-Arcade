@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEntry } from '../../games/registry';
-import { cardBest, cardHref, lastPlayedSlug, sorted, type StatsFor, validSort, validTag } from './cards';
+import { cardBest, cardHref, lastPlayedSlug, matchesSearch, sorted, type StatsFor, validSort, validTag } from './cards';
 
 describe('cardBest', () => {
   it('shows the arcade score, or nothing before a score', () => {
@@ -96,5 +96,26 @@ describe('remembered choices', () => {
     expect(validSort('bogus')).toBe('featured');
     expect(validSort(null)).toBe('featured');
     expect(validSort(2)).toBe('featured');
+  });
+});
+
+describe('matchesSearch', () => {
+  const game: GameEntry = { slug: 'stack', title: 'Neon Stack', description: 'Falling blocks. Clear lines to score.', tags: ['puzzle', 'classic'], accent: '#fff' };
+
+  it('matches everything when nothing is typed', () => {
+    expect(matchesSearch(game, '')).toBe(true);
+    expect(matchesSearch(game, '   ')).toBe(true);
+  });
+
+  it('looks in the title, the description and the tags, in any case', () => {
+    expect(matchesSearch(game, 'STACK')).toBe(true);
+    expect(matchesSearch(game, 'falling')).toBe(true);
+    expect(matchesSearch(game, 'classic')).toBe(true);
+    expect(matchesSearch(game, 'pinball')).toBe(false);
+  });
+
+  it('needs every word, in any order', () => {
+    expect(matchesSearch(game, 'lines neon')).toBe(true);
+    expect(matchesSearch(game, 'neon pinball')).toBe(false);
   });
 });

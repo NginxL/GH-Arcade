@@ -29,6 +29,10 @@
       <div class="toolbar">
         <h2 class="section-title">Cabinets <span id="game-count" class="count"></span></h2>
         <div id="filters" class="filters" role="group" aria-label="Filter by tag"></div>
+        <label class="search">
+          <span class="visually-hidden">Search games</span>
+          <input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false" enterkeyhint="search" />
+        </label>
         <label class="sort">
           <span>Sort</span>
           <select id="sort">
@@ -41,6 +45,7 @@
       </div>
       <p id="next-daily" class="next-daily" hidden></p>
       <ul id="game-grid" class="grid"></ul>
+      <p id="no-match" class="no-match" role="status" hidden>No games match. Press Esc to clear the search.</p>
     </main>
 
     <footer class="footer">

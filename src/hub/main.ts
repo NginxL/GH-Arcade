@@ -5,7 +5,7 @@ import { getHighScore, getStats, trophyProgress } from '../../shared/achievement
 import { DAILY_TAG, getDailyBest, playedDaily } from '../../shared/rng';
 import { loadJSON, saveJSON, STORAGE_PREFIX } from '../../shared/storage';
 import { initStorageNotice } from '../../shared/storage-notice';
-import { type BestLabel, cardBest, cardHref, lastPlayedSlug, type Sort, sorted, validSort, validTag } from './cards';
+import { type BestLabel, cardBest, cardHref, lastPlayedSlug, matchesSearch, type Sort, sorted, validSort, validTag } from './cards';
 import { initDailyBanner } from './daily-banner';
 import { initDataPanel } from './data-panel';
 import { escapeHtml } from './html';
@@ -23,6 +23,8 @@ const grid = document.querySelector<HTMLUListElement>('#game-grid')!;
 const filters = document.querySelector<HTMLDivElement>('#filters')!;
 const count = document.querySelector<HTMLSpanElement>('#game-count')!;
 const sortSelect = document.querySelector<HTMLSelectElement>('#sort')!;
+const searchInput = document.querySelector<HTMLInputElement>('#search')!;
+const noMatch = document.querySelector<HTMLParagraphElement>('#no-match')!;
 
 // The chosen tag and order are remembered, so they are still on after a game (src/hub/cards.ts
 // decides what to do with anything unexpected in storage).
@@ -73,11 +75,27 @@ function card(game: GameEntry, isLastPlayed: boolean): HTMLLIElement {
 }
 
 function render(): void {
-  const visible = sorted(activeTag ? games.filter((g) => g.tags.includes(activeTag!)) : games, sort, getStats);
+  const tagged = activeTag ? games.filter((g) => g.tags.includes(activeTag!)) : games;
+  const visible = sorted(tagged.filter((g) => matchesSearch(g, searchInput.value)), sort, getStats);
   const last = lastPlayedSlug(games, getStats);
   grid.replaceChildren(...visible.map((g) => card(g, g.slug === last)));
   count.textContent = `(${visible.length})`;
+  noMatch.hidden = visible.length > 0;
 }
+
+// Search narrows the grid as you type, on top of the tag filter. "/" jumps to the box and Esc clears it.
+searchInput.addEventListener('input', render);
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !searchInput.value) return;
+  searchInput.value = '';
+  render();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector('dialog[open]') || (e.target as HTMLElement).closest('input, textarea, select')) return;
+  e.preventDefault();
+  searchInput.focus();
+});
 
 function renderFilters(): void {
   const tags = [...new Set(games.flatMap((g) => g.tags))].sort();

@@ -196,6 +196,31 @@ main {
 
 .sort select:focus-visible { border-color: var(--cyan); outline: none; }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.search input {
+  font: 500 13px var(--sans);
+  width: 150px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: inherit;
+}
+
+.search input::placeholder { color: var(--muted); }
+
+.search input:focus-visible { border-color: var(--cyan); outline: none; }
+
+.no-match { margin: 24px 0; color: var(--muted); }
+
 .next-daily { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
 
 .grid {

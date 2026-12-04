@@ -4,6 +4,10 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 
 ## 2026-12-04
 
+### Added
+
+- Hub: a search box finds games by title, description or tag as you type. Press / to jump to it and Esc to clear it.
+
 ### Changed
 
 - The clocks in Neon Mines, Neon Nonogram and Neon Match's Timed mode keep real time on a slow device. Before, they ran slow whenever the frame rate dropped below 20 frames a second.

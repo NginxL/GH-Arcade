@@ -34,6 +34,19 @@ export function sorted(list: GameEntry[], sort: Sort, statsFor: StatsFor): GameE
   return [...list].sort(key[sort]);
 }
 
+/**
+ * True when a game matches what was typed in the hub's search box: every word must appear, in any
+ * order and any case, somewhere in the title, the description or the tags. An empty search matches all.
+ */
+export function matchesSearch(game: GameEntry, query: string): boolean {
+  const text = [game.title, game.description, ...game.tags].join(' ').toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => text.includes(word));
+}
+
 /** The game with the most recent finished run, if any, so its card can say so. */
 export function lastPlayedSlug(games: GameEntry[], statsFor: StatsFor): string | null {
   let best: GameEntry | null = null;
