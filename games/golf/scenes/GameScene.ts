@@ -42,16 +42,19 @@ import { cssColor } from '../../../shared/palette';
 import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE, showMatchResult } from '../../../shared/scenes';
 import { keyLabel } from '../../../shared/settings';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { isTouchDevice } from '../../../shared/touch';
 import {
   blinkingPrompt,
   burstEmitter,
+  fadeInScene,
   floatText,
+  HUD_COLOR,
   HUD_LABEL_STYLE,
   hudText,
   impact,
+  MUTED_COLOR,
   NEON,
   neonText,
   reducedMotion,
@@ -158,7 +161,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.courseGfx = this.add.graphics();
     this.padGfx = this.add.graphics();
     this.gfx = this.add.graphics().setDepth(5);
@@ -429,7 +432,7 @@ export class GameScene extends Phaser.Scene {
     this.ball.vx = 0;
     this.ball.vy = 0;
     const notes = strokes === 1 ? [523, 659, 784, 1047, 1319] : diff < 0 ? [523, 659, 784, 1047] : [523, 659, 784];
-    notes.forEach((f, i) => this.time.delayedCall(200 + i * 90, () => tone({ freq: f, duration: 0.12, type: 'triangle', volume: 0.08 })));
+    playNotes(this, notes, { stepMs: 90, delayMs: 200, duration: 0.12, type: 'triangle', volume: 0.08 });
     floatText(this, cx, cy - 28, name, color, 14);
     if (strokes === 1 && this.players === 1) unlock('golf.ace');
     this.finishHole(strokes, name);
@@ -476,10 +479,10 @@ export class GameScene extends Phaser.Scene {
     const [holes, par, you] = scorecardLines(this.card, PARS);
     const row = (y: number, text: string, color: string) =>
       layer.add(hudText(this, WIDTH / 2, y, text, 14).setOrigin(0.5).setColor(color));
-    row(230, holes, '#8a8ab8');
-    row(264, par, '#8a8ab8');
+    row(230, holes, MUTED_COLOR);
+    row(264, par, MUTED_COLOR);
     if (this.players === 1) {
-      row(298, you, '#e8e8ff');
+      row(298, you, HUD_COLOR);
       layer.add(neonText(this, WIDTH / 2, 360, `TOTAL ${summary.total}   ${toPar(summary.diff)}`, 18, summary.diff <= 0 ? NEON.cyan : NEON.pink));
     } else {
       // One row per player, in player order, each in that player's color.

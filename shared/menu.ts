@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { ArcadeControls } from './controls';
 import { tone } from './sfx';
-import { NEON, neonText } from './ui';
+import { HUD_COLOR, NEON, neonText } from './ui';
 
 export interface MenuItem {
   label: string;
@@ -128,7 +128,7 @@ export class OptionMenu {
   }
 
   private paint(): void {
-    this.texts.forEach((t, i) => t.setColor(i === this.selected ? '#ffe45e' : '#e8e8ff').setAlpha(i === this.selected ? 1 : 0.6));
+    this.texts.forEach((t, i) => t.setColor(i === this.selected ? '#ffe45e' : HUD_COLOR).setAlpha(i === this.selected ? 1 : 0.6));
     const t = this.texts[this.selected];
     this.marker.setPosition(t.x - t.width / 2 - 24, t.y);
   }

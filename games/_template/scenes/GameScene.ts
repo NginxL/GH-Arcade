@@ -6,13 +6,14 @@ import { PauseController } from '../../../shared/pause';
 // +daily import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { tone } from '../../../shared/sfx';
-import { addGlow, drawGrid, hudText, NEON } from '../../../shared/ui'; // -daily
-// +daily import { addGlow, dailyHudLabel, drawGrid, hudText, NEON } from '../../../shared/ui';
+import { addGlow, drawGrid, fadeInScene, hudText, NEON } from '../../../shared/ui'; // -daily
+// +daily import { addGlow, dailyHudLabel, drawGrid, fadeInScene, hudText, NEON } from '../../../shared/ui';
 
 /**
  * Starter game: move the glowing square and collect dots before the timer runs out. Replace with
  * your game. Keyboard, gamepad and touch all work through ArcadeControls; P / Esc / Start pauses.
  * When the run ends, call endRun(): the shared game-over screen saves the best score and records the play.
+ * tone() from shared/sfx.ts plays one sound; for a jingle of several notes, use playNotes() from the same file.
  */
 export class GameScene extends Phaser.Scene {
   private player!: Phaser.Physics.Arcade.Image;
@@ -49,6 +50,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT);
     if (!this.textures.exists('player')) {
       const g = this.add.graphics();

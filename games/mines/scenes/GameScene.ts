@@ -47,8 +47,8 @@ import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { getSettings } from '../../../shared/settings';
-import { noise, tone } from '../../../shared/sfx';
-import { burstEmitter, dailyHudLabel, hex, hudText, impact, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
+import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
+import { burstEmitter, dailyHudLabel, fadeInScene, hex, HUD_COLOR, hudText, impact, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { unlock } = trophiesFor<typeof TROPHIES>();
@@ -141,7 +141,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     const { cols, rows } = this.diff;
     this.cell = Math.floor(Math.min(MAX_CELL, (WIDTH - 2 * BOARD_SIDE) / cols, (BOARD_BOTTOM - BOARD_TOP) / rows));
     this.ox = Math.floor((WIDTH - cols * this.cell) / 2);
@@ -214,7 +214,7 @@ export class GameScene extends Phaser.Scene {
       .setStrokeStyle(2, NEON.pink, 0.6)
       .setDepth(10)
       .setInteractive({ useHandCursor: true });
-    this.flagLabel = this.add.text(x, HUD_Y, '', { fontFamily: PIXEL_FONT, fontSize: '10px', color: '#e8e8ff' }).setOrigin(0.5).setDepth(11);
+    this.flagLabel = this.add.text(x, HUD_Y, '', { fontFamily: PIXEL_FONT, fontSize: '10px', color: HUD_COLOR }).setOrigin(0.5).setDepth(11);
     this.flagButton.on('pointerdown', () => {
       if (!this.pause.isPaused && !this.finished) this.toggleFlagMode();
     });
@@ -496,7 +496,7 @@ export class GameScene extends Phaser.Scene {
     const waitMs = sweepStart - this.clock;
     this.time.delayedCall(waitMs, () => {
       showBanner(this, isBest ? 'NEW BEST TIME!' : 'CLEARED!', NEON.green, HEIGHT / 2);
-      [523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 90, () => tone({ freq: f, duration: 0.16, type: 'triangle', volume: 0.08 })));
+      playNotes(this, SUCCESS_NOTES, { stepMs: 90, duration: 0.16, type: 'triangle', volume: 0.08 });
       if (reducedMotion()) return;
       for (let i = 0; i < 6; i++) {
         this.time.delayedCall(i * 120, () => {
@@ -515,7 +515,7 @@ export class GameScene extends Phaser.Scene {
     this.shownSecond = Math.floor(this.elapsedMs / 1000);
     this.timeText.setText(`TIME ${formatTime(this.shownSecond)}`);
     const left = minesLeft(this.board);
-    this.minesText.setText(`MINES ${left}`).setColor(left < 0 ? hex(NEON.pink) : '#e8e8ff');
+    this.minesText.setText(`MINES ${left}`).setColor(left < 0 ? hex(NEON.pink) : HUD_COLOR);
   }
 
   private refreshFlagButton(): void {

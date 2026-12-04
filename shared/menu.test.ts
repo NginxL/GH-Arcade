@@ -9,7 +9,7 @@ vi.mock('./sfx', () => ({ tone: () => undefined }));
 // Options and the marker are drawn with neonText; a fake object stands in for each.
 vi.mock('./ui', async () => {
   const { FakeGameObject: Fake } = await import('./test-utils');
-  return { NEON: {}, neonText: (_scene: unknown, x: number, y: number, text: string) => Object.assign(new Fake(x, y), { text, width: text.length * 16 }) };
+  return { HUD_COLOR: '#e8e8ff', NEON: {}, neonText: (_scene: unknown, x: number, y: number, text: string) => Object.assign(new Fake(x, y), { text, width: text.length * 16 }) };
 });
 
 /** A menu of three options on a fake scene, with keys to press and frames to run. */

@@ -4,7 +4,7 @@ import { formatTime, loadBestTimes } from '../scoring';
 import { DAILY_MODE_LABEL } from '../../../shared/rng';
 import { buildMenu, SCENE } from '../../../shared/scenes';
 import { helpKeys } from '../../../shared/settings';
-import { NEON, PIXEL_FONT, reducedMotion } from '../../../shared/ui';
+import { HUD_LABEL_STYLE, NEON, reducedMotion } from '../../../shared/ui';
 
 const TILE = 40;
 
@@ -34,7 +34,7 @@ export class MenuScene extends Phaser.Scene {
       .join('    ');
     if (line) {
       this.add
-        .text(WIDTH / 2, 352, `BEST TIMES   ${line}`, { fontFamily: PIXEL_FONT, fontSize: '10px', color: '#8a8ab8' })
+        .text(WIDTH / 2, 352, `BEST TIMES   ${line}`, HUD_LABEL_STYLE)
         .setOrigin(0.5);
     }
   }

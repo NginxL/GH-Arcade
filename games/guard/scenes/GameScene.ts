@@ -35,9 +35,9 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { createRng, dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
 import { isTouchDevice } from '../../../shared/touch';
-import { burstEmitter, dailyHudLabel, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, showBanner } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, fadeInScene, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -167,7 +167,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     drawSky(this);
     this.domeGfx = this.add.graphics().setDepth(2);
     drawDomes(this.domeGfx, this.alive);
@@ -281,7 +281,7 @@ export class GameScene extends Phaser.Scene {
     if (rebuilt > 0) lines.push('', rebuilt > 1 ? `${rebuilt} DOMES REBUILT` : 'DOME REBUILT');
 
     this.tallyText.setText(lines).setVisible(true).setAlpha(1);
-    [523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 110, () => tone({ freq: f, duration: 0.16, type: 'triangle', volume: 0.08 })));
+    playNotes(this, SUCCESS_NOTES, { stepMs: 110, duration: 0.16, type: 'triangle', volume: 0.08 });
   }
 
   /** Spends a spare on the lost dome nearest the middle. False if no dome is lost. */

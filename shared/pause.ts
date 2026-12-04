@@ -16,7 +16,7 @@ import {
   updateSettings,
 } from './settings';
 import { isMuted, setMuted } from './sfx';
-import { NEON, neonText, PIXEL_FONT } from './ui';
+import { HUD_LABEL_STYLE, NEON, neonText } from './ui';
 
 export interface PauseOptions {
   /**
@@ -134,7 +134,7 @@ export class PauseController {
       .setDepth(1000)
       .setVisible(false);
     this.muteText = scene.add
-      .text(width - 16, height - 12, '', { fontFamily: PIXEL_FONT, fontSize: '10px', color: '#8a8ab8' })
+      .text(width - 16, height - 12, '', HUD_LABEL_STYLE)
       .setOrigin(1, 0.5)
       .setDepth(1000);
     this.updateMuteText();

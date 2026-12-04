@@ -20,7 +20,7 @@ vi.mock('./scenes', () => ({
 }));
 vi.mock('./ui', async () => {
   const { FakeGameObject: Fake } = await import('./test-utils');
-  return { NEON: {}, PIXEL_FONT: 'pixel', neonText: (_scene: unknown, x: number, y: number, text: string) => Object.assign(new Fake(x, y), { text }) };
+  return { HUD_LABEL_STYLE: { fontFamily: 'pixel', fontSize: '10px', color: '#8a8ab8' }, NEON: {}, neonText: (_scene: unknown, x: number, y: number, text: string) => Object.assign(new Fake(x, y), { text }) };
 });
 vi.mock('./sfx', () => {
   let muted = false;

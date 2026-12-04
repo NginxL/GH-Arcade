@@ -40,10 +40,10 @@ import { HoldRepeat } from '../../../shared/hold-repeat';
 import { PauseController } from '../../../shared/pause';
 import { createRng, type Rng } from '../../../shared/rng';
 import { endRun, SCENE, showMatchResult } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture } from '../../../shared/stamps';
 import { loadJSON, saveJSON } from '../../../shared/storage';
-import { drawGrid, floatText, hex, HUD_LABEL_STYLE, hudText, impact, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
+import { drawGrid, fadeInScene, floatText, hex, HUD_LABEL_STYLE, hudText, impact, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
 import { cpuLabel, parseCpuLevel, type VersusData, versusRestartData } from '../../../shared/versus';
 
 const { addCounter, reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -133,7 +133,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT);
     this.buildBoard();
 
@@ -501,7 +501,7 @@ export class GameScene extends Phaser.Scene {
     const notes = kind === 'win' ? [523, 659, 784, 1047] : kind === 'loss' ? [392, 330, 262, 196] : [440, 392, 440];
     const type: OscillatorType = kind === 'win' ? 'triangle' : kind === 'loss' ? 'sawtooth' : 'square';
     const volume = kind === 'win' ? 0.09 : 0.06;
-    notes.forEach((freq, i) => this.time.delayedCall(i * 120, () => tone({ freq, duration: kind === 'loss' ? 0.22 : 0.16, type, volume })));
+    playNotes(this, notes, { stepMs: 120, duration: kind === 'loss' ? 0.22 : 0.16, type, volume });
   }
 
   // ---------------------------------------------------------------- input

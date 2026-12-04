@@ -27,8 +27,8 @@ import { GridCursor } from '../../../shared/grid-cursor';
 import { PauseController } from '../../../shared/pause';
 import { createRng, dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { tone } from '../../../shared/sfx';
-import { burstEmitter, dailyHudLabel, hex, hudText, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
+import { playNotes, tone } from '../../../shared/sfx';
+import { burstEmitter, dailyHudLabel, fadeInScene, hex, HUD_COLOR, hudText, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { unlock, addCounter } = trophiesFor<typeof TROPHIES>();
@@ -36,7 +36,7 @@ const { unlock, addCounter } = trophiesFor<typeof TROPHIES>();
 const LABEL_COLORS: Record<DifficultyId, number> = { easy: NEON.green, medium: NEON.yellow, hard: NEON.pink };
 const TOOL_COLORS: Record<Tool, number> = { fill: NEON.cyan, mark: NEON.pink };
 const GRID_FILL = 0x0a0a1e;
-const CLUE_COLOR = '#e8e8ff';
+const CLUE_COLOR = HUD_COLOR;
 const HUD_Y = 32;
 /** How faint a clue goes once the player has finished it, and how bright a whole finished line stays. */
 const CLUE_DONE_ALPHA = 0.28;
@@ -115,7 +115,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     const n = this.size;
     const next = this.daily ? this.daily.rng('puzzle').next : createRng(Math.floor(Math.random() * 0x100000000)).next;
     this.puzzle = generatePuzzle(this.diff, next);
@@ -236,7 +236,7 @@ export class GameScene extends Phaser.Scene {
       .setStrokeStyle(2, NEON.cyan, 0.8)
       .setDepth(10)
       .setInteractive({ useHandCursor: true });
-    this.toolLabel = this.add.text(x, HUD_Y, '', { fontFamily: PIXEL_FONT, fontSize: '10px', color: '#e8e8ff' }).setOrigin(0.5).setDepth(11);
+    this.toolLabel = this.add.text(x, HUD_Y, '', { fontFamily: PIXEL_FONT, fontSize: '10px', color: HUD_COLOR }).setOrigin(0.5).setDepth(11);
     this.toolButton.on('pointerdown', () => {
       if (!this.pause.isPaused && !this.finished) this.toggleTool();
     });
@@ -395,7 +395,7 @@ export class GameScene extends Phaser.Scene {
     // The banner sits over the column clues, so fade them out of its way.
     for (const col of this.colClues) for (const clue of col) clue.setAlpha(0.12);
     showBanner(this, isBest ? 'NEW BEST TIME!' : 'SOLVED!', NEON.green, Math.max(HUD_Y + 50, y + topH / 2));
-    [523, 659, 784, 1047, 1319].forEach((f, i) => this.time.delayedCall(i * 95, () => tone({ freq: f, duration: 0.18, type: 'triangle', volume: 0.08 })));
+    playNotes(this, [523, 659, 784, 1047, 1319], { stepMs: 95, duration: 0.18, type: 'triangle', volume: 0.08 });
     if (!reducedMotion()) {
       for (let i = 0; i < 6; i++) {
         this.time.delayedCall(200 + i * 130, () => {
@@ -446,7 +446,7 @@ export class GameScene extends Phaser.Scene {
   private updateHud(): void {
     this.shownSecond = Math.floor(this.elapsedMs / 1000);
     this.timeText.setText(`TIME ${formatTime(this.shownSecond)}`);
-    this.cellsText.setText(`CELLS ${this.filled}/${this.total}`).setColor(this.filled > this.total ? hex(NEON.pink) : '#e8e8ff');
+    this.cellsText.setText(`CELLS ${this.filled}/${this.total}`).setColor(this.filled > this.total ? hex(NEON.pink) : HUD_COLOR);
   }
 
   private refreshToolButton(): void {

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { getSettings } from './settings';
-import { NEON, PIXEL_FONT } from './ui';
+import { HUD_COLOR, NEON, PIXEL_FONT } from './ui';
 
 export { isTouchDevice } from './device';
 
@@ -99,7 +99,7 @@ export class VirtualButton {
     const radius = baseRadius * getSettings().touch.scale;
     this.circle = scene.add.circle(x, y, radius, color, 0.12).setStrokeStyle(2, color, 0.7).setDepth(900);
     scene.add
-      .text(x, y, label, { fontFamily: PIXEL_FONT, fontSize: '12px', color: '#e8e8ff' })
+      .text(x, y, label, { fontFamily: PIXEL_FONT, fontSize: '12px', color: HUD_COLOR })
       .setOrigin(0.5)
       .setDepth(901);
     const hit = new Phaser.Geom.Circle(x, y, radius * 1.3);

@@ -28,15 +28,14 @@ import { GridCursor } from '../../../shared/grid-cursor';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { tone } from '../../../shared/sfx';
-import { burstEmitter, dailyHudLabel, drawGrid, floatText, hex, HUD_LABEL_STYLE, hudText, impact, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
+import { playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
+import { burstEmitter, dailyHudLabel, drawGrid, fadeInScene, floatText, hex, HUD_COLOR, HUD_LABEL_STYLE, hudText, impact, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { unlock, reach, addCounter } = trophiesFor<typeof TROPHIES>();
 
 const HUD_CAPTION_Y = 16;
 const HUD_VALUE_Y = 40;
-const HUD_COLOR = '#e8e8ff';
 /** The middle of each HUD column. */
 const HUD_X = { board: 240, score: 350, time: 470, turns: 570, button: 705 };
 
@@ -139,7 +138,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT);
     this.cursorGfx = this.add.graphics().setDepth(5);
     if (!reducedMotion()) this.tweens.add({ targets: this.cursorGfx, alpha: 0.45, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -363,7 +362,7 @@ export class GameScene extends Phaser.Scene {
     floatText(this, HUD_X.score, HUD_VALUE_Y + 34, `+${gained}`, NEON.yellow);
     floatText(this, HUD_X.time, HUD_VALUE_Y + 34, `+${seconds}s`, NEON.green);
     tone({ freq: 260, toFreq: 1040, duration: Math.max(0.2, sweepMs / 1000), type: 'sine', volume: 0.05 });
-    [523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 90, () => tone({ freq: f, duration: 0.16, type: 'triangle', volume: 0.07 })));
+    playNotes(this, SUCCESS_NOTES, { stepMs: 90, duration: 0.16, type: 'triangle', volume: 0.07 });
     if (!reducedMotion()) {
       const [x, y] = this.centre(board.source);
       this.burst.setParticleTint(NEON.yellow);

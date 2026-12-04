@@ -25,7 +25,7 @@ import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { noise, tone } from '../../../shared/sfx';
 import { bakeTexture } from '../../../shared/stamps';
-import { addGlow, burstEmitter, dailyHudLabel, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, sparkTexture } from '../../../shared/ui';
+import { addGlow, burstEmitter, dailyHudLabel, fadeInScene, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, sparkTexture } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach } = trophiesFor<typeof TROPHIES>();
@@ -104,7 +104,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.motes = this.makeBackdrop();
     // Explicit depths: the cavern, then orbs and the engine flame, then the glider and its sparks.
     this.gfx = this.add.graphics().setDepth(-4);

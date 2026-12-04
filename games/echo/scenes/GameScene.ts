@@ -33,8 +33,8 @@ import { frameMs } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
-import { addGlow, burstEmitter, dailyHudLabel, drawGrid, floatText, hex, HUD_LABEL_STYLE, hudText, impact, NEON, neonText, reducedMotion } from '../../../shared/ui';
+import { noise, playNotes, tone } from '../../../shared/sfx';
+import { addGlow, burstEmitter, dailyHudLabel, drawGrid, fadeInScene, floatText, hex, HUD_LABEL_STYLE, hudText, impact, NEON, neonText, reducedMotion } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach } = trophiesFor<typeof TROPHIES>();
@@ -135,7 +135,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.drawBackdrop();
     this.createPads();
     this.coreG = this.add.graphics().setDepth(3);
@@ -348,7 +348,7 @@ export class GameScene extends Phaser.Scene {
 
     // A rising arpeggio, one note higher for a perfect round.
     const notes = perfect ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, i) => this.time.delayedCall(90 + i * 75, () => tone({ freq, duration: 0.14, type: 'triangle', volume: 0.09 })));
+    playNotes(this, notes, { stepMs: 75, delayMs: 90, duration: 0.14, type: 'triangle', volume: 0.09 });
     if (!reducedMotion()) {
       this.burst.setParticleTint(this.coreColor);
       this.burst.explode(perfect ? 36 : 16, CENTER_X, CENTER_Y);
