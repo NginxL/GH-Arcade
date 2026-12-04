@@ -46,10 +46,10 @@ import { frameMs } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { isTouchDevice, VirtualButton } from '../../../shared/touch';
-import { burstEmitter, dailyHudLabel, HUD_LABEL_STYLE, HUD_STYLE, NEON, neonText, showBanner, impact } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, fadeInScene, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -160,7 +160,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.drawStatic();
     this.cells = new StampLayer(this, -1);
     this.gfx = this.add.graphics();
@@ -474,7 +474,7 @@ export class GameScene extends Phaser.Scene {
     showBanner(this, `${label}\n+${points}`, n === 4 ? NEON.yellow : NEON.cyan, BOARD_Y + BOARD_H / 2);
     impact(this, this.controls, 90 + n * 40, 0.003 * n);
     const notes = [523, 659, 784, 1047].slice(0, n + (n === 4 ? 0 : 1));
-    notes.forEach((f, i) => this.time.delayedCall(i * 60, () => tone({ freq: f, duration: 0.12, type: 'triangle', volume: 0.08 })));
+    playNotes(this, notes, { stepMs: 60, duration: 0.12, type: 'triangle', volume: 0.08 });
 
     this.time.delayedCall(220, () => {
       clearRows(this.board, rows);
@@ -486,7 +486,7 @@ export class GameScene extends Phaser.Scene {
       reach('stack.level5', this.level);
       if (this.level > before) {
         showBanner(this, `LEVEL ${this.level}`, NEON.green, BOARD_Y + 120);
-        [392, 523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(250 + i * 70, () => tone({ freq: f, duration: 0.1, volume: 0.07 })));
+        playNotes(this, [392, 523, 659, 784, 1047], { stepMs: 70, delayMs: 250, duration: 0.1, volume: 0.07 });
       }
       this.state = 'playing';
       this.spawnNext();

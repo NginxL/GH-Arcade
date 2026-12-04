@@ -47,7 +47,7 @@ import { PauseController } from '../../../shared/pause';
 import { createRng, dailyOutcome, type DailyRun, dailyRunFrom, getDailyBest, type Rng } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { noise, tone } from '../../../shared/sfx';
-import { burstEmitter, dailyHudLabel, drawGrid, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, showBanner } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, drawGrid, fadeInScene, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -130,7 +130,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT, 64);
     this.drawStatic();
     this.burst = burstEmitter(this, 280, 600);

@@ -13,10 +13,15 @@ export const NEON: Readonly<Record<AccentName | 'white' | 'muted' | 'bg', number
   bg: 0x05050d,
 };
 
+/** The color of HUD values, as a CSS string for text styles. */
+export const HUD_COLOR = '#e8e8ff';
+/** The color of muted captions, as a CSS string for text styles: NEON.muted. */
+export const MUTED_COLOR = cssColor(NEON.muted);
+
 /** The one text style for in-game HUD values (score, lives, level). Spread it to vary size or color. */
-export const HUD_STYLE = { fontFamily: PIXEL_FONT, fontSize: '16px', color: '#e8e8ff' } as const;
+export const HUD_STYLE = { fontFamily: PIXEL_FONT, fontSize: '16px', color: HUD_COLOR } as const;
 /** Small muted captions above HUD values. */
-export const HUD_LABEL_STYLE = { fontFamily: PIXEL_FONT, fontSize: '10px', color: '#8a8ab8' } as const;
+export const HUD_LABEL_STYLE = { fontFamily: PIXEL_FONT, fontSize: '10px', color: MUTED_COLOR } as const;
 
 /** Adds HUD text in the shared style, optionally at another size. */
 export function hudText(scene: Phaser.Scene, x: number, y: number, text: string, size = 16): Phaser.GameObjects.Text {
@@ -197,9 +202,27 @@ export function burstEmitter(scene: Phaser.Scene, speed = 300, lifespan = 650): 
     .setDepth(50);
 }
 
+/** How long a scene takes to fade in or out, in milliseconds. */
+export const FADE_MS = 250;
+
+/** The background color as the red, green and blue the camera fades take. */
+export function fadeRgb(color: number = NEON.bg): [number, number, number] {
+  return [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
+}
+
+/** Fades the camera in from the background color, as every scene does when it starts. */
+export function fadeInScene(scene: Phaser.Scene, ms = FADE_MS): void {
+  scene.cameras.main.fadeIn(ms, ...fadeRgb());
+}
+
+/** Fades the camera out to the background color. Listen for 'camerafadeoutcomplete' to act once it is dark. */
+export function fadeOutScene(scene: Phaser.Scene, ms = FADE_MS): void {
+  scene.cameras.main.fadeOut(ms, ...fadeRgb());
+}
+
 /** Fades the camera out, then starts another scene. */
 export function fadeToScene(scene: Phaser.Scene, key: string, data?: object): void {
-  scene.cameras.main.fadeOut(250, 5, 5, 13);
+  fadeOutScene(scene);
   scene.cameras.main.once('camerafadeoutcomplete', () => scene.scene.start(key, data));
 }
 

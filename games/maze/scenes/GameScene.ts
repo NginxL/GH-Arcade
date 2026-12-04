@@ -36,15 +36,15 @@ import {
   targetFor,
   touches,
 } from '../chase';
-import { BONUS_CELL, find, HOUSE_EXIT, HOUSE_Y, maze, OPPOSITE, open, tile, useLayout, VEC, wrapX, type Dir } from '../maze';
+import { BONUS_CELL, find, HOUSE_EXIT, HOUSE_Y, type Layout, layoutFor, OPPOSITE, open, tile, VEC, wrapX, type Dir } from '../maze';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
 import { onSwipe } from '../../../shared/touch';
-import { burstEmitter, floatText, HUD_LABEL_STYLE, HUD_STYLE, NEON, showBanner, impact } from '../../../shared/ui';
+import { burstEmitter, fadeInScene, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -83,6 +83,8 @@ export class GameScene extends Phaser.Scene {
   private score = 0;
   private lives = START_LIVES;
   private level = 1;
+  /** The maze of the level in play; the rules in maze.ts and chase.ts are handed it. */
+  private layout: Layout = layoutFor(0);
   private extraLifeGiven = false;
 
   /** Scene clock in ms that only runs while unpaused, so every timer below freezes with the pause menu. */
@@ -120,7 +122,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.walls = this.add.graphics();
     // Under everything that moves, which is drawn on gfx every frame.
     this.dotGfx = this.add.graphics();
@@ -143,8 +145,8 @@ export class GameScene extends Phaser.Scene {
   private startLevel(): void {
     this.dots.clear();
     // Each level plays the next maze layout, round again after the last.
-    useLayout(this.level - 1);
-    maze().forEach((row, y) =>
+    this.layout = layoutFor(this.level - 1);
+    this.layout.forEach((row, y) =>
       [...row].forEach((ch, x) => {
         if (ch === '.') this.dots.set(y * COLS + x, 'dot');
         else if (ch === 'o') this.dots.set(y * COLS + x, 'power');
@@ -160,7 +162,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Puts everyone back in their starting spots; the dots stay as they are. */
   private startRound(banner = 'READY'): void {
-    const start = find('P');
+    const start = find(this.layout, 'P');
     this.runner = { x: start.x, y: start.y, dir: null };
     this.queued = null;
     this.facing = 'left';
@@ -290,7 +292,7 @@ export class GameScene extends Phaser.Scene {
     // Standing still at a center: set off as soon as a direction is open.
     if (!r.dir && this.queued) {
       const v = VEC[this.queued];
-      if (open(r.x + v.x, r.y + v.y)) {
+      if (open(this.layout, r.x + v.x, r.y + v.y)) {
         r.dir = this.queued;
         this.queued = null;
       }
@@ -305,7 +307,7 @@ export class GameScene extends Phaser.Scene {
     // A turn pressed early is held until the corner, so cornering feels forgiving.
     if (this.queued) {
       const q = VEC[this.queued];
-      if (open(r.x + q.x, r.y + q.y)) {
+      if (open(this.layout, r.x + q.x, r.y + q.y)) {
         r.dir = this.queued;
         this.queued = null;
         return;
@@ -313,7 +315,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (r.dir) {
       const v = VEC[r.dir];
-      if (!open(r.x + v.x, r.y + v.y)) r.dir = null;
+      if (!open(this.layout, r.x + v.x, r.y + v.y)) r.dir = null;
     }
   }
 
@@ -356,7 +358,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     // Which ways are open, where each chaser is heading and how it picks a turn are rules in ../chase.
-    const options = directionOptions(ch);
+    const options = directionOptions(this.layout, ch);
     if (options.length === 0) {
       // Dead end: the only way is back.
       ch.dir = ch.dir ? OPPOSITE[ch.dir] : null;
@@ -489,7 +491,7 @@ export class GameScene extends Phaser.Scene {
     unlock('maze.clear');
     this.setPhase('clearing', CLEAR_MS);
     this.bonus = null;
-    [523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 120, () => tone({ freq: f, duration: 0.16, type: 'triangle', volume: 0.08 })));
+    playNotes(this, SUCCESS_NOTES, { stepMs: 120, duration: 0.16, type: 'triangle', volume: 0.08 });
   }
 
   // ---------------------------------------------------------------- render
@@ -499,17 +501,17 @@ export class GameScene extends Phaser.Scene {
     const g = this.walls.clear();
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
-        if (tile(x, y) === '#') g.fillStyle(color, 0.08).fillRect(GRID_X + x * CELL, GRID_Y + y * CELL, CELL, CELL);
+        if (tile(this.layout, x, y) === '#') g.fillStyle(color, 0.08).fillRect(GRID_X + x * CELL, GRID_Y + y * CELL, CELL, CELL);
       }
     }
     for (const [width, alpha] of [[7, 0.18], [2, 1]] as const) {
       g.lineStyle(width, color, alpha);
       for (let y = 0; y < ROWS; y++) {
         for (let x = 0; x < COLS; x++) {
-          if (tile(x, y) !== '#') continue;
+          if (tile(this.layout, x, y) !== '#') continue;
           const left = GRID_X + x * CELL;
           const top = GRID_Y + y * CELL;
-          const floor = (nx: number, ny: number) => nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && tile(nx, ny) !== '#';
+          const floor = (nx: number, ny: number) => nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && tile(this.layout, nx, ny) !== '#';
           if (floor(x, y - 1)) g.lineBetween(left, top, left + CELL, top);
           if (floor(x, y + 1)) g.lineBetween(left, top + CELL, left + CELL, top + CELL);
           if (floor(x - 1, y)) g.lineBetween(left, top, left, top + CELL);

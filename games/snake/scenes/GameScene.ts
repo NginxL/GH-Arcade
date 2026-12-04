@@ -21,10 +21,10 @@ import { frameMs } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, type Rng } from '../../../shared/rng';
 import { endRun, SCENE, showMatchResult } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { isTouchDevice, onSwipe } from '../../../shared/touch';
-import { burstEmitter, dailyHudLabel, fadeToScene, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, reducedMotion, neonText, showBanner } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, fadeInScene, fadeToScene, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -143,7 +143,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.drawField();
     // Explicit depths, because the segment Images are made after these: food, then segments, then eyes.
     this.items = this.add.graphics().setDepth(-3);
@@ -337,7 +337,7 @@ export class GameScene extends Phaser.Scene {
     this.burst.explode(30, x, y);
     impact(this, this.players[0].controls, 80, 0.004);
     floatText(this, x, y - 10, `BONUS +${points}`, NEON.yellow, 14);
-    [660, 880, 1320].forEach((f, i) => this.time.delayedCall(i * 70, () => tone({ freq: f, duration: 0.1, type: 'square', volume: 0.06 })));
+    playNotes(this, [660, 880, 1320], { stepMs: 70, duration: 0.1, volume: 0.06 });
     this.bonus = null;
     unlock('snake.bonus');
     this.updateHud();

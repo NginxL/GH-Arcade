@@ -50,9 +50,9 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { getSettings, helpKeys } from '../../../shared/settings';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
-import { burstEmitter, floatText, HUD_LABEL_STYLE, HUD_STYLE, NEON, showBanner, impact } from '../../../shared/ui';
+import { burstEmitter, fadeInScene, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -126,7 +126,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     // Explicit depths, because the fixture Images are made after these Graphics and the HUD.
     this.walls = this.add.graphics().setDepth(-4);
     this.fixtures = new StampLayer(this, -3);
@@ -432,7 +432,7 @@ export class GameScene extends Phaser.Scene {
       if (this.multiplier === MAX_MULTIPLIER) unlock('pinball.multi');
       showBanner(this, `MULTIPLIER x${this.multiplier}`, NEON.yellow, HEIGHT / 2);
     }
-    [660, 880, 1100].forEach((f, n) => this.time.delayedCall(n * 90, () => tone({ freq: f, duration: 0.1, type: 'triangle', volume: 0.07 })));
+    playNotes(this, [660, 880, 1100], { stepMs: 90, duration: 0.1, type: 'triangle', volume: 0.07 });
     this.updateHud();
   }
 

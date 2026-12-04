@@ -61,20 +61,16 @@ const CROSSROADS = [
 
 const mirrored = (left: readonly string[]): readonly string[] => left.map((row) => row + [...row.slice(0, COLS >> 1)].reverse().join(''));
 
+/** One maze: its rows, top to bottom. The rules below take the one in play as an argument. */
+export type Layout = readonly string[];
+
 /** Every maze, in the order the levels use them: level 1 plays the first, level 2 the second, then round again. */
-export const LAYOUTS: readonly (readonly string[])[] = [CLASSIC, CROSSROADS].map(mirrored);
+export const LAYOUTS: readonly Layout[] = [CLASSIC, CROSSROADS].map(mirrored);
 
-let active = LAYOUTS[0];
-
-/** Switches to the maze for a level (0-based; it wraps round). tile(), open() and find() read it from then on. */
-export function useLayout(index: number): void {
+/** The maze for a level (0-based; it wraps round after the last). */
+export function layoutFor(index: number): Layout {
   const n = LAYOUTS.length;
-  active = LAYOUTS[((Math.trunc(index) % n) + n) % n];
-}
-
-/** The rows of the maze in play. */
-export function maze(): readonly string[] {
-  return active;
+  return LAYOUTS[((Math.trunc(index) % n) + n) % n];
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
@@ -98,20 +94,20 @@ export function wrapX(x: number): number {
   return ((x % COLS) + COLS) % COLS;
 }
 
-export function tile(x: number, y: number): string {
+export function tile(layout: Layout, x: number, y: number): string {
   if (y < 0 || y >= ROWS) return '#';
-  return active[y][wrapX(x)];
+  return layout[y][wrapX(x)];
 }
 
 /** Open for the runner and for chasers out in the maze: everything but walls and the house door. */
-export function open(x: number, y: number): boolean {
-  const t = tile(x, y);
+export function open(layout: Layout, x: number, y: number): boolean {
+  const t = tile(layout, x, y);
   return t !== '#' && t !== '-';
 }
 
-export function find(ch: string): { x: number; y: number } {
+export function find(layout: Layout, ch: string): { x: number; y: number } {
   for (let y = 0; y < ROWS; y++) {
-    const x = active[y].indexOf(ch);
+    const x = layout[y].indexOf(ch);
     if (x >= 0) return { x, y };
   }
   throw new Error(`maze has no '${ch}'`);

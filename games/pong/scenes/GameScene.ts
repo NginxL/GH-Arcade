@@ -24,7 +24,7 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE, showMatchResult } from '../../../shared/scenes';
 import { noise, tone } from '../../../shared/sfx';
-import { burstEmitter, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, PIXEL_FONT, sparkTexture } from '../../../shared/ui';
+import { burstEmitter, fadeInScene, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, PIXEL_FONT, sparkTexture } from '../../../shared/ui';
 import { cpuLabel, parseCpuLevel, versusRestartData } from '../../../shared/versus';
 import type { TROPHIES } from '../trophies';
 
@@ -82,7 +82,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.gfx = this.add.graphics();
     this.burst = burstEmitter(this, 260, 500);
     this.trail = this.add

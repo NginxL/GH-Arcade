@@ -38,9 +38,9 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, diceFor } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
 import { isTouchDevice } from '../../../shared/touch';
-import { addGlow, burstEmitter, dailyHudLabel, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, reducedMotion, neonText, showBanner } from '../../../shared/ui';
+import { addGlow, burstEmitter, dailyHudLabel, fadeInScene, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -165,7 +165,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     makeSprites(this);
     this.drawStars();
     // Under the shots, which are drawn on gfx every frame.
@@ -391,7 +391,7 @@ export class GameScene extends Phaser.Scene {
     const bonus = 100 * this.wave;
     this.addScore(bonus);
     showBanner(this, `WAVE CLEAR\n+${bonus}`, NEON.green);
-    [523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 110, () => tone({ freq: f, duration: 0.16, type: 'triangle', volume: 0.08 })));
+    playNotes(this, SUCCESS_NOTES, { stepMs: 110, duration: 0.16, type: 'triangle', volume: 0.08 });
     this.time.delayedCall(2000, () => {
       this.wave++;
       this.startWave();

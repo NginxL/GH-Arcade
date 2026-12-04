@@ -40,10 +40,10 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, type Rng } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { onSwipe } from '../../../shared/touch';
-import { burstEmitter, dailyHudLabel, floatText, HUD_STYLE, NEON, showBanner, impact } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, fadeInScene, floatText, HUD_STYLE, impact, NEON, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -113,7 +113,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     // Explicit depths, because the item Images are made after these Graphics.
     this.laneGfx = this.add.graphics().setDepth(-3);
     this.items = new StampLayer(this, -2);
@@ -247,7 +247,7 @@ export class GameScene extends Phaser.Scene {
     floatText(this, GRID_X + this.px, rowY(0) + CELL / 2, `+${points}`, NEON.green, 14);
     this.burst.setParticleTint(NEON.green);
     this.burst.explode(24, GRID_X + this.px, rowY(0) + CELL / 2);
-    [659, 784, 988].forEach((f, i) => this.time.delayedCall(i * 80, () => tone({ freq: f, duration: 0.1, type: 'triangle', volume: 0.08 })));
+    playNotes(this, [659, 784, 988], { stepMs: 80, duration: 0.1, type: 'triangle', volume: 0.08 });
     this.busy = true;
 
     if (this.docks.every(Boolean)) {

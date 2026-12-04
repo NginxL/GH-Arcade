@@ -26,8 +26,8 @@ import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
-import { addGlow, burstEmitter, floatText, HUD_STYLE, neonText, PIXEL_FONT, reducedMotion, showBanner, sparkTexture, impact } from '../../../shared/ui';
+import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
+import { addGlow, burstEmitter, fadeInScene, fadeOutScene, floatText, HUD_STYLE, impact, neonText, PIXEL_FONT, reducedMotion, showBanner, sparkTexture } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -103,7 +103,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.drawBackground();
 
     this.physics.world.setBoundsCollision(true, true, true, false);
@@ -458,12 +458,10 @@ export class GameScene extends Phaser.Scene {
     }
     for (const p of [...this.powerups.getChildren()]) this.removePowerUp(p as Img);
 
-    [523, 659, 784, 1047].forEach((freq, i) =>
-      this.time.delayedCall(i * 110, () => tone({ freq, duration: 0.18, type: 'triangle', volume: 0.1 })),
-    );
+    playNotes(this, SUCCESS_NOTES, { stepMs: 110, duration: 0.18, type: 'triangle', volume: 0.1 });
     showBanner(this, `LEVEL CLEAR\n+${bonus}`, COLORS.green);
     this.time.delayedCall(1800, () => {
-      this.cameras.main.fadeOut(250, 5, 5, 13);
+      fadeOutScene(this);
       this.cameras.main.once('camerafadeoutcomplete', () =>
         this.scene.restart({ level: this.level + 1, score: this.score, lives: this.lives }),
       );

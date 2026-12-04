@@ -16,7 +16,7 @@ import {
   SCARED_TIME_STEP,
   TUNNEL_SPEED,
 } from './config';
-import { type Dir, DIRS, HOUSE_EXIT, OPPOSITE, open, TUNNEL_ROW, VEC } from './maze';
+import { type Dir, DIRS, HOUSE_EXIT, type Layout, OPPOSITE, open, TUNNEL_ROW, VEC } from './maze';
 
 /**
  * Pure Neon Maze chase rules: how fast everyone moves, where each chaser is heading, which way it
@@ -107,10 +107,10 @@ export function targetFor(ch: ChaserCore, ctx: ChaseContext): Point {
   }
 }
 
-/** The ways a mover at a cell center can go without reversing: open neighbours, in DIRS order. */
-export function directionOptions(m: Mover): Dir[] {
+/** The ways a mover at a cell center of a maze can go without reversing: open neighbours, in DIRS order. */
+export function directionOptions(layout: Layout, m: Mover): Dir[] {
   const back = m.dir ? OPPOSITE[m.dir] : null;
-  return DIRS.filter((d) => d !== back && open(m.x + VEC[d].x, m.y + VEC[d].y));
+  return DIRS.filter((d) => d !== back && open(layout, m.x + VEC[d].x, m.y + VEC[d].y));
 }
 
 /**

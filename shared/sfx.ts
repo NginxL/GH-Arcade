@@ -82,6 +82,44 @@ export function noise(duration = 0.2, volume = 0.1): void {
   src.stop(t + duration);
 }
 
+/** The rising four-note run most games play for a win or a cleared level. */
+export const SUCCESS_NOTES: readonly number[] = [523, 659, 784, 1047];
+
+export interface NotesOptions {
+  /** Milliseconds from one note to the next. */
+  stepMs?: number;
+  /** Milliseconds before the first note. */
+  delayMs?: number;
+  /** Seconds each note sounds. */
+  duration?: number;
+  type?: OscillatorType;
+  volume?: number;
+}
+
+/** When each note of a jingle starts, in milliseconds from now: one every `stepMs`, after `delayMs`. */
+export function noteTimes(count: number, stepMs: number, delayMs = 0): number[] {
+  return Array.from({ length: Math.max(0, Math.trunc(count)) }, (_, i) => delayMs + i * stepMs);
+}
+
+/** The part of a Phaser scene playNotes needs: its clock, so a jingle pauses and ends with the scene. */
+export interface NoteClock {
+  time: { delayedCall(delayMs: number, callback: () => void): unknown };
+}
+
+/**
+ * Plays a short jingle: the frequencies one after another on the scene's clock. Every game's
+ * fanfare goes through here, so a change to how jingles sound is made once.
+ */
+export function playNotes(
+  scene: NoteClock,
+  freqs: readonly number[],
+  { stepMs = 100, delayMs = 0, duration = 0.1, type = 'square', volume = 0.08 }: NotesOptions = {},
+): void {
+  noteTimes(freqs.length, stepMs, delayMs).forEach((at, i) =>
+    scene.time.delayedCall(at, () => tone({ freq: freqs[i], duration, type, volume })),
+  );
+}
+
 export function setMuted(value: boolean): void {
   updateSettings({ muted: value });
 }

@@ -26,7 +26,7 @@ import {
   SCARED_TIME_MIN,
   TUNNEL_SPEED,
 } from './config';
-import { HOUSE_EXIT, open, TUNNEL_ROW, VEC } from './maze';
+import { HOUSE_EXIT, LAYOUTS, open, TUNNEL_ROW, VEC } from './maze';
 
 const chaser = (over: Partial<ChaserCore> = {}): ChaserCore => ({
   kind: 'hunter',
@@ -136,17 +136,19 @@ describe('targetFor', () => {
 });
 
 describe('choosing a direction', () => {
+  const layout = LAYOUTS[0];
+
   it('offers open neighbours but never a reversal', () => {
     // (1, 1) is the top-left corner of the maze: open to the right and down only.
-    expect(open(2, 1) && open(1, 2) && !open(0, 1) && !open(1, 0)).toBe(true);
-    expect(directionOptions({ x: 1, y: 1, dir: 'left' }).sort()).toEqual(['down']);
-    expect(directionOptions({ x: 1, y: 1, dir: 'up' }).sort()).toEqual(['right']);
-    expect(directionOptions({ x: 1, y: 1, dir: null }).sort()).toEqual(['down', 'right']);
+    expect(open(layout, 2, 1) && open(layout, 1, 2) && !open(layout, 0, 1) && !open(layout, 1, 0)).toBe(true);
+    expect(directionOptions(layout, { x: 1, y: 1, dir: 'left' }).sort()).toEqual(['down']);
+    expect(directionOptions(layout, { x: 1, y: 1, dir: 'up' }).sort()).toEqual(['right']);
+    expect(directionOptions(layout, { x: 1, y: 1, dir: null }).sort()).toEqual(['down', 'right']);
   });
 
   it('only ever offers open cells', () => {
     for (const dir of ['up', 'down', 'left', 'right'] as const) {
-      for (const d of directionOptions({ x: 5, y: 3, dir })) expect(open(5 + VEC[d].x, 3 + VEC[d].y)).toBe(true);
+      for (const d of directionOptions(layout, { x: 5, y: 3, dir })) expect(open(layout, 5 + VEC[d].x, 3 + VEC[d].y)).toBe(true);
     }
   });
 

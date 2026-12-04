@@ -63,7 +63,7 @@ import { noise, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { loadJSON, saveJSON } from '../../../shared/storage';
 import { isTouchDevice, VirtualButton } from '../../../shared/touch';
-import { drawGrid, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, PIXEL_FONT, showBanner, sparkTexture } from '../../../shared/ui';
+import { drawGrid, fadeInScene, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, PIXEL_FONT, showBanner, sparkTexture } from '../../../shared/ui';
 import { cpuLabel, parseCpuLevel, versusRestartData } from '../../../shared/versus';
 import type { TROPHIES } from '../trophies';
 
@@ -168,7 +168,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT);
     this.terrainGfx = this.add.graphics();
     this.gfx = this.add.graphics().setDepth(5);

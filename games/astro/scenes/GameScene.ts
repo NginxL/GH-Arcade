@@ -35,9 +35,9 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, type Dice, diceFor } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, tone } from '../../../shared/sfx';
 import { isTouchDevice, VirtualButton, VirtualStick } from '../../../shared/touch';
-import { burstEmitter, dailyHudLabel, floatText, HUD_STYLE, NEON, reducedMotion, showBanner, impact } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, fadeInScene, floatText, HUD_STYLE, impact, NEON, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -151,7 +151,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.drawStars();
     this.gfx = this.add.graphics();
     this.burst = burstEmitter(this, 260, 800);
@@ -482,7 +482,7 @@ export class GameScene extends Phaser.Scene {
       this.nextExtraLife += EXTRA_LIFE_EVERY;
       this.lives++;
       showBanner(this, 'EXTRA LIFE', NEON.pink, HEIGHT / 2 - 60);
-      [523, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 90, () => tone({ freq: f, duration: 0.12, type: 'triangle', volume: 0.08 })));
+      playNotes(this, [523, 784, 1047], { stepMs: 90, duration: 0.12, type: 'triangle', volume: 0.08 });
     }
     this.updateHud();
   }

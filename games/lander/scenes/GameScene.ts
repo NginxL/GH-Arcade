@@ -19,12 +19,13 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, diceFor } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { isTouchDevice, VirtualButton, VirtualStick } from '../../../shared/touch';
 import {
   burstEmitter,
   dailyHudLabel,
+  fadeInScene,
   floatText,
   hex,
   HUD_LABEL_STYLE,
@@ -148,7 +149,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.drawStars();
     // Explicit depths, because the disc Images are made after these Graphics and the HUD.
     this.terrainGfx = this.add.graphics().setDepth(-5);
@@ -361,7 +362,7 @@ export class GameScene extends Phaser.Scene {
     this.burst.explode(22, x, y + 12);
     floatText(this, x, y - 34, `+${pts.total}`, NEON.green, 14);
     showBanner(this, pts.soft ? 'FEATHER LANDING' : 'TOUCHDOWN', NEON.green, HEIGHT / 2 - 60);
-    [523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 90, () => tone({ freq: f, duration: 0.12, type: 'triangle', volume: 0.08 })));
+    playNotes(this, SUCCESS_NOTES, { stepMs: 90, duration: 0.12, type: 'triangle', volume: 0.08 });
 
     // The points, line by line, while the lander sits on the pad.
     const lines = [`LANDING  ${pts.base}`, `PAD      +${pts.pad}`, `FUEL     +${pts.fuel}`];

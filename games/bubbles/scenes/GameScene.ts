@@ -30,9 +30,9 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, type Dice, diceFor } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
-import { noise, tone } from '../../../shared/sfx';
+import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
-import { burstEmitter, dailyHudLabel, drawGrid, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, reducedMotion, showBanner } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, drawGrid, fadeInScene, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, reducedMotion, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock, addCounter } = trophiesFor<typeof TROPHIES>();
@@ -127,7 +127,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     ensureBubbleTextures(this);
     drawGrid(this, WIDTH, HEIGHT);
     this.drawFrame();
@@ -464,7 +464,7 @@ export class GameScene extends Phaser.Scene {
     this.misses = 0;
     unlock('bubbles.clear');
     this.updateHud();
-    [523, 659, 784, 1047].forEach((freq, i) => this.time.delayedCall(i * 110, () => tone({ freq, duration: 0.18, type: 'triangle', volume: 0.1 })));
+    playNotes(this, SUCCESS_NOTES, { stepMs: 110, duration: 0.18, type: 'triangle', volume: 0.1 });
     showBanner(this, `FIELD CLEAR\n+${bonus.toLocaleString()}`, NEON.green, HEIGHT / 2);
     this.time.delayedCall(1500, () => {
       if (this.over) return;

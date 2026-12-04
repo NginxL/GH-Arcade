@@ -50,7 +50,7 @@ import { dailyOutcome, type DailyRun, dailyRunFrom, type Rng } from '../../../sh
 import { endRun, SCENE } from '../../../shared/scenes';
 import { noise, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
-import { burstEmitter, dailyHudLabel, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, NEON, reducedMotion, neonText, sparkTexture, impact } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, fadeInScene, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, sparkTexture } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach } = trophiesFor<typeof TROPHIES>();
@@ -157,7 +157,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     this.far = this.makeSkyline(18, 60, 180);
     this.mid = this.makeSkyline(12, 90, 260);
     // Explicit depths, because the layers' Images are made after these Graphics: the scene and
