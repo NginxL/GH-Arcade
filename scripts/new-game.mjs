@@ -65,6 +65,8 @@ export function scaffold({ root, slug, title: titleArg }) {
     tags: ['new'],
     accent: '#ff2e97',
     controls: 'Arrows / touch',
+    // The hub marks the game as new for a while after this day.
+    added: new Date().toISOString().slice(0, 10),
   });
   writeFileSync(registryPath, JSON.stringify(registry, null, 2) + '\n');
   return { slug, title };

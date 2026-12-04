@@ -5,7 +5,7 @@ import { getHighScore, getStats, trophyProgress } from '../../shared/achievement
 import { DAILY_TAG, getDailyBest, playedDaily } from '../../shared/rng';
 import { loadJSON, saveJSON, STORAGE_PREFIX } from '../../shared/storage';
 import { initStorageNotice } from '../../shared/storage-notice';
-import { type BestLabel, cardBest, cardHref, lastPlayedSlug, matchesSearch, type Sort, sorted, validSort, validTag } from './cards';
+import { type BestLabel, cardBest, cardHref, isNew, lastPlayedSlug, matchesSearch, type Sort, sorted, validSort, validTag } from './cards';
 import { initDailyBanner } from './daily-banner';
 import { initDataPanel } from './data-panel';
 import { escapeHtml } from './html';
@@ -65,6 +65,7 @@ function card(game: GameEntry, isLastPlayed: boolean): HTMLLIElement {
           ${trophies.total ? `<span class="trophies" title="Trophies unlocked">Trophies ${trophies.unlocked}/${trophies.total}</span>` : ''}
           ${dailyDone ? `<span class="daily done" title="Your best in today's daily challenge">Daily ${getDailyBest(game.slug).toLocaleString()}</span>` : ''}
           ${dailyWaiting ? '<span class="daily" title="Today\'s daily challenge is waiting: this card opens on it">Daily: not played</span>' : ''}
+          ${isNew(game, getStats(game.slug).plays, new Date().toISOString().slice(0, 10)) ? '<span class="new">New</span>' : ''}
           ${isLastPlayed ? '<span class="recent">Last played</span>' : ''}
         </div>
         ${game.controls ? `<p class="controls">${escapeHtml(game.controls)}</p>` : ''}

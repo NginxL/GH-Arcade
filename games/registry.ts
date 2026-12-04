@@ -13,6 +13,11 @@ export interface GameEntry {
    * link preview. Without one the card shows the title's first letter and the preview uses public/social.jpg.
    */
   thumbnail?: string;
+  /**
+   * The day the game joined the arcade, yyyy-mm-dd (the scaffolder stamps it). The hub marks a game
+   * as new for a while after this date, until it has been played.
+   */
+  added?: string;
 }
 
 /** Every game in games/registry.json, in the order the hub features them. Plain data, no Phaser. */

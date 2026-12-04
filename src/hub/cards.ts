@@ -47,6 +47,19 @@ export function matchesSearch(game: GameEntry, query: string): boolean {
     .every((word) => text.includes(word));
 }
 
+/** How long after its `added` date a game is still marked as new on the hub. */
+export const NEW_FOR_DAYS = 30;
+
+/**
+ * True while a game should carry the "New" marker: it was added within the last NEW_FOR_DAYS days
+ * (`today` is a yyyy-mm-dd date) and has not been played on this device yet.
+ */
+export function isNew(game: GameEntry, plays: number, today: string): boolean {
+  if (!game.added || plays > 0) return false;
+  const age = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${game.added}T00:00:00Z`)) / 86_400_000;
+  return age >= 0 && age < NEW_FOR_DAYS;
+}
+
 /** The game with the most recent finished run, if any, so its card can say so. */
 export function lastPlayedSlug(games: GameEntry[], statsFor: StatsFor): string | null {
   let best: GameEntry | null = null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEntry } from '../../games/registry';
-import { cardBest, cardHref, lastPlayedSlug, matchesSearch, sorted, type StatsFor, validSort, validTag } from './cards';
+import { cardBest, cardHref, isNew, lastPlayedSlug, matchesSearch, NEW_FOR_DAYS, sorted, type StatsFor, validSort, validTag } from './cards';
 
 describe('cardBest', () => {
   it('shows the arcade score, or nothing before a score', () => {
@@ -117,5 +117,24 @@ describe('matchesSearch', () => {
   it('needs every word, in any order', () => {
     expect(matchesSearch(game, 'lines neon')).toBe(true);
     expect(matchesSearch(game, 'neon pinball')).toBe(false);
+  });
+});
+
+describe('isNew', () => {
+  const game = (added?: string): GameEntry => ({ slug: 'glide', title: 'Neon Glide', description: 'd', tags: ['endless'], accent: '#fff', added });
+
+  it('marks an unplayed game for a while after it was added', () => {
+    expect(isNew(game('2026-12-03'), 0, '2026-12-03')).toBe(true);
+    expect(isNew(game('2026-12-03'), 0, '2026-12-20')).toBe(true);
+    expect(NEW_FOR_DAYS).toBe(30);
+    expect(isNew(game('2026-12-03'), 0, '2027-01-01')).toBe(true);
+    expect(isNew(game('2026-12-03'), 0, '2027-01-02')).toBe(false);
+  });
+
+  it('stops once the game has been played, and ignores games with no date or a date in the future', () => {
+    expect(isNew(game('2026-12-03'), 1, '2026-12-04')).toBe(false);
+    expect(isNew(game(), 0, '2026-12-04')).toBe(false);
+    expect(isNew(game('2026-12-10'), 0, '2026-12-04')).toBe(false);
+    expect(isNew(game('not a date'), 0, '2026-12-04')).toBe(false);
   });
 });

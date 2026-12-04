@@ -227,7 +227,8 @@
     ],
     "accent": "#3df5ff",
     "controls": "Click or tap / arrows + Space / gamepad",
-    "thumbnail": "thumbs/circuit.jpg"
+    "thumbnail": "thumbs/circuit.jpg",
+    "added": "2026-12-03"
   },
   {
     "slug": "four",
@@ -240,7 +241,8 @@
     ],
     "accent": "#ffe45e",
     "controls": "Mouse / tap / ← → + Space / gamepad",
-    "thumbnail": "thumbs/four.jpg"
+    "thumbnail": "thumbs/four.jpg",
+    "added": "2026-12-03"
   },
   {
     "slug": "echo",
@@ -253,7 +255,8 @@
     ],
     "accent": "#ff5ecb",
     "controls": "Arrows / WASD / d-pad, or tap a pad",
-    "thumbnail": "thumbs/echo.jpg"
+    "thumbnail": "thumbs/echo.jpg",
+    "added": "2026-12-03"
   },
   {
     "slug": "guard",
@@ -266,7 +269,8 @@
     ],
     "accent": "#5b8cff",
     "controls": "Mouse or tap to aim and fire / arrows + Space / gamepad",
-    "thumbnail": "thumbs/guard.jpg"
+    "thumbnail": "thumbs/guard.jpg",
+    "added": "2026-12-03"
   },
   {
     "slug": "nonogram",
@@ -279,7 +283,8 @@
     ],
     "accent": "#b388ff",
     "controls": "Arrows + Space + X / drag with mouse or touch / gamepad",
-    "thumbnail": "thumbs/nonogram.jpg"
+    "thumbnail": "thumbs/nonogram.jpg",
+    "added": "2026-12-03"
   },
   {
     "slug": "glide",
@@ -292,6 +297,7 @@
     ],
     "accent": "#2ee6c8",
     "controls": "Hold Space / Up / A / the screen to thrust",
-    "thumbnail": "thumbs/glide.jpg"
+    "thumbnail": "thumbs/glide.jpg",
+    "added": "2026-12-03"
   }
 ]

@@ -39,6 +39,8 @@ describe('registry.json', () => {
     expect(game.tags.length).toBeGreaterThan(0);
     for (const tag of game.tags) expect(tag.trim()).not.toBe('');
     expect(game.accent).toMatch(/^#[0-9a-f]{6}$/i);
+    // Optional: the day the game was added, a real date the hub can compare with today.
+    if (game.added !== undefined) expect(new Date(`${game.added}T00:00:00Z`).toISOString().slice(0, 10)).toBe(game.added);
   });
 
   it('points every thumbnail at a file under public/', () => {
