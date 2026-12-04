@@ -11,7 +11,6 @@ import {
   linked,
   litTiles,
   looseEnds,
-  moveCursor,
   N,
   neighbor,
   opposite,
@@ -106,16 +105,6 @@ describe('neighbor and cursor', () => {
     expect(neighbor(3, 2, 2, E)).toBe(-1);
     expect(neighbor(3, 2, 3, W)).toBe(-1);
     expect(neighbor(3, 2, 0, N)).toBe(-1);
-  });
-
-  it('moves the cursor and keeps it on the board', () => {
-    const b = board(3, 2, [0, 0, 0, 0, 0, 0]);
-    expect(moveCursor(b, 0, 1, 0)).toBe(1);
-    expect(moveCursor(b, 0, 0, 1)).toBe(3);
-    expect(moveCursor(b, 0, -1, 0)).toBe(0);
-    expect(moveCursor(b, 0, 0, -1)).toBe(0);
-    expect(moveCursor(b, 2, 1, 0)).toBe(2);
-    expect(moveCursor(b, 5, 0, 1)).toBe(5);
   });
 });
 

@@ -23,7 +23,7 @@ import { formatTime, saveSolveTime, winScore } from '../scoring';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { clockMs, frameMs } from '../../../shared/frame';
-import { type Dir, DIR_STEP, DIRS, HoldRepeat } from '../../../shared/hold-repeat';
+import { GridCursor } from '../../../shared/grid-cursor';
 import { PauseController } from '../../../shared/pause';
 import { createRng, dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
@@ -58,13 +58,8 @@ export class GameScene extends Phaser.Scene {
   private total = 0;
   private L!: Layout;
 
-  private cursorC = 0;
-  private cursorR = 0;
   /** The cursor shows once a key or gamepad moves it, and hides again on a click or tap. */
-  private cursorShown = false;
-  private hoverC = -1;
-  private hoverR = -1;
-  private readonly repeat = new HoldRepeat(DIRS, { delayMs: CURSOR_REPEAT_DELAY_MS, rateMs: CURSOR_REPEAT_MS });
+  private readonly cursor = new GridCursor({ delayMs: CURSOR_REPEAT_DELAY_MS, rateMs: CURSOR_REPEAT_MS });
 
   /** What a tap, a left drag and Action paint. */
   private tool: Tool = 'fill';
@@ -106,10 +101,7 @@ export class GameScene extends Phaser.Scene {
     this.cells = [];
     this.filled = 0;
     this.total = 0;
-    this.cursorShown = false;
-    this.hoverC = -1;
-    this.hoverR = -1;
-    this.repeat.reset();
+    this.cursor.reset();
     this.tool = 'fill';
     this.keyStroke = null;
     this.drag = null;
@@ -130,8 +122,8 @@ export class GameScene extends Phaser.Scene {
     this.cells = new Array<number>(n * n).fill(BLANK);
     this.total = clueTotal(this.puzzle.clues.rows);
     this.L = layoutFor(n, this.puzzle.clues);
-    this.cursorC = Math.floor(n / 2);
-    this.cursorR = Math.floor(n / 2);
+    this.cursor.setSize(n, n);
+    this.cursor.moveTo(Math.floor(n / 2), Math.floor(n / 2));
 
     this.drawBoard();
     // Every tile is an Image of a texture drawn once; painting a cell only swaps its texture.
@@ -258,9 +250,7 @@ export class GameScene extends Phaser.Scene {
       const at = this.cellAt(p.x, p.y);
       if (!at) return;
       const [c, r] = at;
-      this.cursorC = c;
-      this.cursorR = r;
-      this.cursorShown = false;
+      this.cursor.pointAt(c, r);
       this.keyStroke = null;
       // The right mouse button marks an X whatever the tool is.
       const stroke = beginStroke(this.cells[r * this.size + c], p.rightButtonDown() ? 'mark' : this.tool);
@@ -274,13 +264,7 @@ export class GameScene extends Phaser.Scene {
         else this.dragTo(p.x, p.y);
       }
       const at = p.wasTouch || this.finished ? null : this.cellAt(p.x, p.y);
-      const hoverC = at ? at[0] : -1;
-      const hoverR = at ? at[1] : -1;
-      if (hoverC !== this.hoverC || hoverR !== this.hoverR) {
-        this.hoverC = hoverC;
-        this.hoverR = hoverR;
-        this.drawFocus();
-      }
+      if (this.cursor.hoverAt(at ? at[0] : -1, at ? at[1] : -1)) this.drawFocus();
     });
     const release = (p: Phaser.Input.Pointer) => {
       if (!this.drag || p.id !== this.drag.id) return;
@@ -365,43 +349,25 @@ export class GameScene extends Phaser.Scene {
     const c = this.controls;
     // A stroke lasts as long as its key or button is held.
     if (this.keyStroke && !c.isDown(this.keyStroke.key)) this.keyStroke = null;
-    for (const dir of this.repeat.update(dt, (d) => c.justPressed(d), (d) => c.isDown(d))) {
-      this.stepCursor(dir);
+    for (const step of this.cursor.update(dt, (d) => c.justPressed(d), (d) => c.isDown(d))) {
+      // A held stroke is carried along with the cursor, and may finish the puzzle.
+      if (step.moved && this.keyStroke) this.paint(step.col, step.row, this.keyStroke, false);
+      else if (step.moved) tone({ freq: 1400, duration: 0.02, type: 'sine', volume: 0.02 });
       if (this.finished) return;
+      this.drawFocus();
     }
     if (c.justPressed('tool')) this.toggleTool();
     const key: StrokeKey | null = c.justPressed('action') ? 'action' : c.justPressed('alt') ? 'alt' : c.justPressed('mark') ? 'mark' : null;
     if (!key) return;
     // The first press from a hidden cursor only shows where it is.
-    if (!this.cursorShown) {
-      this.setCursorShown(true);
+    if (!this.cursor.press()) {
+      this.drawFocus();
       return;
     }
-    const stroke = beginStroke(this.cells[this.cursorR * this.size + this.cursorC], key === 'action' ? this.tool : 'mark');
+    const stroke = beginStroke(this.cells[this.cursor.index], key === 'action' ? this.tool : 'mark');
     this.keyStroke = { ...stroke, key };
     this.drag = null;
-    this.paint(this.cursorC, this.cursorR, stroke, true);
-  }
-
-  private stepCursor(dir: Dir): void {
-    if (!this.cursorShown) {
-      this.setCursorShown(true);
-      return;
-    }
-    const [dc, dr] = DIR_STEP[dir];
-    const c = Phaser.Math.Clamp(this.cursorC + dc, 0, this.size - 1);
-    const r = Phaser.Math.Clamp(this.cursorR + dr, 0, this.size - 1);
-    if (c === this.cursorC && r === this.cursorR) return;
-    this.cursorC = c;
-    this.cursorR = r;
-    if (this.keyStroke) this.paint(c, r, this.keyStroke, false);
-    else tone({ freq: 1400, duration: 0.02, type: 'sine', volume: 0.02 });
-    if (!this.finished) this.drawFocus();
-  }
-
-  private setCursorShown(shown: boolean): void {
-    this.cursorShown = shown;
-    this.drawFocus();
+    this.paint(this.cursor.col, this.cursor.row, stroke, true);
   }
 
   // ---------------------------------------------------------------- ending
@@ -410,9 +376,8 @@ export class GameScene extends Phaser.Scene {
     this.finished = true;
     this.drag = null;
     this.keyStroke = null;
-    this.hoverC = -1;
-    this.hoverR = -1;
-    this.cursorShown = false;
+    this.cursor.clearHover();
+    this.cursor.hide();
     this.drawFocus();
     const seconds = Math.floor(this.elapsedMs / 1000);
     const id = this.diff.id;
@@ -535,16 +500,16 @@ export class GameScene extends Phaser.Scene {
     const { cell: s, ox, oy, x, y, leftW, topH } = this.L;
     let c = -1;
     let r = -1;
-    if (this.cursorShown) [c, r] = [this.cursorC, this.cursorR];
+    if (this.cursor.shown) [c, r] = [this.cursor.col, this.cursor.row];
     else if (this.drag) [c, r] = [this.drag.c, this.drag.r];
-    else if (this.hoverC >= 0) [c, r] = [this.hoverC, this.hoverR];
+    else if (this.cursor.hoverCol >= 0) [c, r] = [this.cursor.hoverCol, this.cursor.hoverRow];
     if (c < 0) return;
     g.fillStyle(NEON.yellow, 0.1).fillRect(x, oy + r * s, leftW + n * s, s);
     g.fillStyle(NEON.yellow, 0.1).fillRect(ox + c * s, y, s, topH + n * s);
     const cx = ox + c * s;
     const cy = oy + r * s;
     const radius = Math.max(3, s * 0.14);
-    if (this.cursorShown) {
+    if (this.cursor.shown) {
       cur.lineStyle(6, NEON.yellow, 0.2).strokeRoundedRect(cx + 1, cy + 1, s - 2, s - 2, radius);
       cur.lineStyle(2, NEON.yellow, 1).strokeRoundedRect(cx + 1, cy + 1, s - 2, s - 2, radius);
     } else {

@@ -30,7 +30,6 @@ import {
   createBoard,
   minesByDistance,
   minesLeft,
-  moveCursor,
   type MoveResult,
   primary,
   reveal,
@@ -43,7 +42,7 @@ import { formatTime, lossScore, saveClearTime, winScore } from '../scoring';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { clockMs, frameMs } from '../../../shared/frame';
-import { type Dir, DIR_STEP, DIRS, HoldRepeat } from '../../../shared/hold-repeat';
+import { GridCursor } from '../../../shared/grid-cursor';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
@@ -73,11 +72,8 @@ export class GameScene extends Phaser.Scene {
   private ox = 0;
   private oy = 0;
 
-  private cursor = 0;
   /** The cursor shows once a key or gamepad moves it, and hides again on a click or tap. */
-  private cursorShown = false;
-  private hover = -1;
-  private readonly repeat = new HoldRepeat(DIRS, { delayMs: CURSOR_REPEAT_DELAY_MS, rateMs: CURSOR_REPEAT_MS });
+  private readonly cursor = new GridCursor({ delayMs: CURSOR_REPEAT_DELAY_MS, rateMs: CURSOR_REPEAT_MS });
 
   private flagMode = false;
   private placedFlag = false;
@@ -125,9 +121,7 @@ export class GameScene extends Phaser.Scene {
     this.daily = dailyRunFrom(data, GAME_ID);
     const id = this.daily ? DAILY_DIFFICULTY : data.difficulty && data.difficulty in DIFFICULTIES ? data.difficulty : 'easy';
     this.diff = DIFFICULTIES[id];
-    this.cursorShown = false;
-    this.hover = -1;
-    this.repeat.reset();
+    this.cursor.reset();
     this.flagMode = false;
     this.placedFlag = false;
     this.started = false;
@@ -166,7 +160,8 @@ export class GameScene extends Phaser.Scene {
     const size = cols * rows;
     this.revealAt = new Array<number>(size).fill(0);
     this.detonated = new Array<boolean>(size).fill(false);
-    this.cursor = start >= 0 ? start : Math.floor(rows / 2) * cols + Math.floor(cols / 2);
+    this.cursor.setSize(cols, rows);
+    this.cursor.moveToIndex(start >= 0 ? start : Math.floor(rows / 2) * cols + Math.floor(cols / 2));
 
     this.drawFrame();
     const hidden = this.tileKey(false);
@@ -232,8 +227,8 @@ export class GameScene extends Phaser.Scene {
       if (this.pause.isPaused || this.finished) return;
       const index = this.cellAt(p.x, p.y);
       if (index < 0) return;
-      this.cursor = index;
-      this.setCursorShown(false);
+      this.cursor.pointAtIndex(index);
+      this.drawCursor();
       if (p.rightButtonDown()) {
         this.flagAt(index);
         return;
@@ -261,10 +256,7 @@ export class GameScene extends Phaser.Scene {
       // Sliding off the cell cancels the press, as with a button.
       if (this.press && p.id === this.press.id && index !== this.press.index) this.cancelPress();
       const hover = p.wasTouch || this.finished ? -1 : index;
-      if (hover !== this.hover) {
-        this.hover = hover;
-        this.drawCursor();
-      }
+      if (this.cursor.hoverAtIndex(hover)) this.drawCursor();
     });
     const release = (p: Phaser.Input.Pointer) => {
       if (!this.press || p.id !== this.press.id) return;
@@ -377,36 +369,22 @@ export class GameScene extends Phaser.Scene {
 
   private handleKeys(dt: number): void {
     const c = this.controls;
-    for (const dir of this.repeat.update(dt, (d) => c.justPressed(d), (d) => c.isDown(d))) this.stepCursor(dir);
+    for (const step of this.cursor.update(dt, (d) => c.justPressed(d), (d) => c.isDown(d))) {
+      if (step.moved) tone({ freq: 1400, duration: 0.02, type: 'sine', volume: 0.02 });
+      this.drawCursor();
+    }
     if (c.justPressed('flagMode')) this.toggleFlagMode();
     const open = c.justPressed('action');
     const flag = c.justPressed('alt') || c.justPressed('flag');
     if (!open && !flag) return;
     // The first press from a hidden cursor only shows where it is.
-    if (!this.cursorShown) {
-      this.setCursorShown(true);
+    if (!this.cursor.press()) {
+      this.drawCursor();
       return;
     }
-    if (flag || (this.flagMode && !this.board.revealed[this.cursor])) this.flagAt(this.cursor);
-    else this.primaryAt(this.cursor);
-  }
-
-  private stepCursor(dir: Dir): void {
-    if (!this.cursorShown) {
-      this.setCursorShown(true);
-      return;
-    }
-    const [dc, dr] = DIR_STEP[dir];
-    const next = moveCursor(this.board, this.cursor, dc, dr);
-    if (next === this.cursor) return;
-    this.cursor = next;
-    tone({ freq: 1400, duration: 0.02, type: 'sine', volume: 0.02 });
-    this.drawCursor();
-  }
-
-  private setCursorShown(shown: boolean): void {
-    this.cursorShown = shown;
-    this.drawCursor();
+    const at = this.cursor.index;
+    if (flag || (this.flagMode && !this.board.revealed[at])) this.flagAt(at);
+    else this.primaryAt(at);
   }
 
   /**
@@ -452,8 +430,9 @@ export class GameScene extends Phaser.Scene {
   private lose(): void {
     this.finished = true;
     this.cancelPress();
-    this.hover = -1;
-    this.setCursorShown(false);
+    this.cursor.clearHover();
+    this.cursor.hide();
+    this.drawCursor();
     const { board } = this;
     const first = board.exploded;
     this.detonated[first] = true;
@@ -496,8 +475,9 @@ export class GameScene extends Phaser.Scene {
   private win(): void {
     this.finished = true;
     this.cancelPress();
-    this.hover = -1;
-    this.setCursorShown(false);
+    this.cursor.clearHover();
+    this.cursor.hide();
+    this.drawCursor();
     const seconds = Math.floor(this.elapsedMs / 1000);
     const id = this.diff.id;
     // Daily boards have their own results; the best times are for the boards picked on the menu.
@@ -558,11 +538,11 @@ export class GameScene extends Phaser.Scene {
       g.lineStyle(width, color, alpha).strokeRoundedRect(x + 1, y + 1, s - 2, s - 2, Math.max(3, s * 0.14));
     };
     if (this.finished) return;
-    if (this.cursorShown) {
-      outline(this.cursor, NEON.yellow, 6, 0.2);
-      outline(this.cursor, NEON.yellow, 2, 1);
-    } else if (this.hover >= 0) {
-      outline(this.hover, NEON.cyan, 1, 0.6);
+    if (this.cursor.shown) {
+      outline(this.cursor.index, NEON.yellow, 6, 0.2);
+      outline(this.cursor.index, NEON.yellow, 2, 1);
+    } else if (this.cursor.hoverIndex >= 0) {
+      outline(this.cursor.hoverIndex, NEON.cyan, 1, 0.6);
     }
   }
 

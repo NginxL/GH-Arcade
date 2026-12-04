@@ -10,7 +10,6 @@ import {
   createBoard,
   minesByDistance,
   minesLeft,
-  moveCursor,
   neighbors,
   placeMines,
   primary,
@@ -314,14 +313,5 @@ describe('helpers', () => {
   it('orders mines nearest first from the one that went off', () => {
     const b = boardFrom(['*...*', '.....', '.*...']);
     expect(minesByDistance(b, 0)).toEqual([0, cellIndex(b, 1, 2), 4]);
-  });
-
-  it('moves the cursor and stops at the edges', () => {
-    const b = createBoard({ cols: 4, rows: 3, mines: 0 });
-    expect(moveCursor(b, 0, -1, 0)).toBe(0);
-    expect(moveCursor(b, 0, 0, -1)).toBe(0);
-    expect(moveCursor(b, 0, 1, 1)).toBe(5);
-    expect(moveCursor(b, 11, 1, 1)).toBe(11);
-    expect(moveCursor(b, 3, 1, 0)).toBe(3);
   });
 });

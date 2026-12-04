@@ -19,12 +19,12 @@ import {
   WINDING,
 } from '../config';
 import { plateTexture, sourceTexture, wireTexture, type WireState } from '../art';
-import { type Board, generateBoard, isSolved, litTiles, moveCursor, powerDepths, type Shape, shapeOf, turnTile } from '../board';
+import { type Board, generateBoard, isSolved, litTiles, powerDepths, type Shape, shapeOf, turnTile } from '../board';
 import { boardScore, boardSize, formatClock, isTidy, timeBonus } from '../scoring';
 import { getHighScore, trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameMs } from '../../../shared/frame';
-import { type Dir, DIR_STEP, DIRS, HoldRepeat } from '../../../shared/hold-repeat';
+import { GridCursor } from '../../../shared/grid-cursor';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
@@ -63,11 +63,8 @@ export class GameScene extends Phaser.Scene {
   private ox = 0;
   private oy = 0;
 
-  private cursor = 0;
   /** The cursor shows once a key or gamepad moves it, and hides again on a click or tap. */
-  private cursorShown = false;
-  private hover = -1;
-  private readonly repeat = new HoldRepeat(DIRS, { delayMs: CURSOR_REPEAT_DELAY_MS, rateMs: CURSOR_REPEAT_MS });
+  private readonly cursor = new GridCursor({ delayMs: CURSOR_REPEAT_DELAY_MS, rateMs: CURSOR_REPEAT_MS });
   /** The way a click or tap turns a tile; the HUD button flips it. */
   private tapDir: 1 | -1 = 1;
 
@@ -117,10 +114,8 @@ export class GameScene extends Phaser.Scene {
     this.lit = [];
     this.done = [];
     this.shapes = [];
-    this.cursor = 0;
-    this.cursorShown = false;
-    this.hover = -1;
-    this.repeat.reset();
+    this.cursor.reset();
+    this.cursor.moveTo(0, 0);
     this.tapDir = 1;
     this.phase = 'play';
     this.started = false;
@@ -207,17 +202,14 @@ export class GameScene extends Phaser.Scene {
       if (this.pause.isPaused || this.phase !== 'play') return;
       const index = this.cellAt(p.x, p.y);
       if (index < 0) return;
-      this.cursor = index;
-      this.setCursorShown(false);
+      this.cursor.pointAtIndex(index);
+      this.drawCursor();
       // The right button turns the other way from a plain click.
       this.turn(index, p.rightButtonDown() ? (this.tapDir === 1 ? -1 : 1) : this.tapDir);
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       const hover = p.wasTouch || this.phase !== 'play' ? -1 : this.cellAt(p.x, p.y);
-      if (hover !== this.hover) {
-        this.hover = hover;
-        this.drawCursor();
-      }
+      if (this.cursor.hoverAtIndex(hover)) this.drawCursor();
     });
   }
 
@@ -287,8 +279,8 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({ targets: this.wires, alpha: 1, duration: 260 });
     }
 
-    this.cursor = this.board.source;
-    this.hover = -1;
+    this.cursor.setSize(cols, rows);
+    this.cursor.moveToIndex(this.board.source);
     this.turns = 0;
     this.boardMs = 0;
     this.phase = 'play';
@@ -343,7 +335,7 @@ export class GameScene extends Phaser.Scene {
   private solve(): void {
     this.phase = 'sweep';
     this.solved++;
-    this.hover = -1;
+    this.cursor.clearHover();
     this.drawCursor();
     const { board } = this;
     const tiles = board.masks.length;
@@ -398,8 +390,9 @@ export class GameScene extends Phaser.Scene {
   private timeUp(): void {
     this.phase = 'over';
     this.timeLeft = 0;
-    this.hover = -1;
-    this.setCursorShown(false);
+    this.cursor.clearHover();
+    this.cursor.hide();
+    this.drawCursor();
     this.updateHud();
     showBanner(this, 'TIME UP', NEON.pink, HEIGHT / 2);
     tone({ freq: 330, toFreq: 60, duration: 0.6, type: 'sawtooth', volume: 0.07 });
@@ -432,34 +425,19 @@ export class GameScene extends Phaser.Scene {
 
   private handleKeys(dt: number): void {
     const c = this.controls;
-    for (const dir of this.repeat.update(dt, (d) => c.justPressed(d), (d) => c.isDown(d))) this.stepCursor(dir);
+    for (const step of this.cursor.update(dt, (d) => c.justPressed(d), (d) => c.isDown(d))) {
+      if (step.moved) tone({ freq: 1400, duration: 0.02, type: 'sine', volume: 0.02 });
+      this.drawCursor();
+    }
     const right = c.justPressed('action');
     const left = c.justPressed('alt');
     if (!right && !left) return;
     // The first press from a hidden cursor only shows where it is.
-    if (!this.cursorShown) {
-      this.setCursorShown(true);
+    if (!this.cursor.press()) {
+      this.drawCursor();
       return;
     }
-    this.turn(this.cursor, right ? 1 : -1);
-  }
-
-  private stepCursor(dir: Dir): void {
-    if (!this.cursorShown) {
-      this.setCursorShown(true);
-      return;
-    }
-    const [dc, dr] = DIR_STEP[dir];
-    const next = moveCursor(this.board, this.cursor, dc, dr);
-    if (next === this.cursor) return;
-    this.cursor = next;
-    tone({ freq: 1400, duration: 0.02, type: 'sine', volume: 0.02 });
-    this.drawCursor();
-  }
-
-  private setCursorShown(shown: boolean): void {
-    this.cursorShown = shown;
-    this.drawCursor();
+    this.turn(this.cursor.index, right ? 1 : -1);
   }
 
   /** Moves every tile that was just turned a little further round to its resting angle. */
@@ -495,11 +473,11 @@ export class GameScene extends Phaser.Scene {
       const y = this.oy + Math.floor(index / this.board.cols) * s;
       g.lineStyle(width, color, alpha).strokeRoundedRect(x + 1, y + 1, s - 2, s - 2, Math.max(3, s * 0.14));
     };
-    if (this.cursorShown) {
-      outline(this.cursor, NEON.yellow, 6, 0.2);
-      outline(this.cursor, NEON.yellow, 2, 1);
-    } else if (this.hover >= 0) {
-      outline(this.hover, NEON.pink, 1, 0.7);
+    if (this.cursor.shown) {
+      outline(this.cursor.index, NEON.yellow, 6, 0.2);
+      outline(this.cursor.index, NEON.yellow, 2, 1);
+    } else if (this.cursor.hoverIndex >= 0) {
+      outline(this.cursor.hoverIndex, NEON.pink, 1, 0.7);
     }
   }
 }

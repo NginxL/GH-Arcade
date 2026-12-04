@@ -187,10 +187,3 @@ export function looseEnds(board: Board): number {
 export function isSolved(board: Board): boolean {
   return looseEnds(board) === 0 && powerDepths(board).every((d) => d >= 0);
 }
-
-/** The cell one step from `index` by (dc, dr), staying put at the edge of the board. */
-export function moveCursor(board: Board, index: number, dc: number, dr: number): number {
-  const c = (index % board.cols) + dc;
-  const r = Math.floor(index / board.cols) + dr;
-  return c >= 0 && c < board.cols && r >= 0 && r < board.rows ? r * board.cols + c : index;
-}

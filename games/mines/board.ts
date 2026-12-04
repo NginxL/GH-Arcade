@@ -237,10 +237,3 @@ export function wrongFlags(board: Board): number[] {
   for (let i = 0; i < board.flagged.length; i++) if (board.flagged[i] && !board.mines[i]) out.push(i);
   return out;
 }
-
-/** Moves a cursor by one step, stopping at the edges. */
-export function moveCursor(board: Pick<Board, 'cols' | 'rows'>, index: number, dc: number, dr: number): number {
-  const col = Math.max(0, Math.min(board.cols - 1, (index % board.cols) + dc));
-  const row = Math.max(0, Math.min(board.rows - 1, Math.floor(index / board.cols) + dr));
-  return row * board.cols + col;
-}
