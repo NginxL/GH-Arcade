@@ -13,9 +13,9 @@ import { HoldRepeat } from '../../../shared/hold-repeat';
 import { PauseController } from '../../../shared/pause';
 import { endRun, finishRun, SCENE } from '../../../shared/scenes';
 import { keyLabel } from '../../../shared/settings';
-import { tone } from '../../../shared/sfx';
+import { tone, playNotes, SUCCESS_NOTES } from '../../../shared/sfx';
 import { isTouchDevice, onSwipe, VirtualButton } from '../../../shared/touch';
-import { burstEmitter, drawGrid, fadeToScene, hex, HUD_LABEL_STYLE, HUD_STYLE, NEON, reducedMotion, showBanner } from '../../../shared/ui';
+import { burstEmitter, drawGrid, fadeToScene, hex, HUD_LABEL_STYLE, HUD_STYLE, NEON, reducedMotion, showBanner, fadeInScene, fadeOutScene } from '../../../shared/ui';
 import { SELECT_SCENE } from './SelectScene';
 
 const { unlock, reach } = trophiesFor<typeof TROPHIES>();
@@ -101,7 +101,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT);
     this.makeTextures();
     this.progress = loadProgress();
@@ -379,7 +379,7 @@ export class GameScene extends Phaser.Scene {
   private celebrate(message: string, color: number): void {
     this.time.delayedCall(STEP_MS, () => {
       showBanner(this, message, color, HEIGHT / 2);
-      [523, 659, 784, 1047].forEach((f, i) => this.time.delayedCall(i * 110, () => tone({ freq: f, duration: 0.16, type: 'triangle', volume: 0.08 })));
+      playNotes(this, SUCCESS_NOTES, { stepMs: 110, duration: 0.16, type: 'triangle', volume: 0.08 });
       if (!reducedMotion()) for (const c of this.crates) this.tweens.add({ targets: c.box, scale: 1.12, duration: 160, yoyo: true, delay: 80 });
     });
     this.time.delayedCall(SOLVED_MS, () => this.next());
@@ -392,7 +392,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (this.index + 1 < LEVELS.length) {
-      this.cameras.main.fadeOut(250, 5, 5, 13);
+      fadeOutScene(this);
       this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart({ level: this.index + 1 }));
       return;
     }

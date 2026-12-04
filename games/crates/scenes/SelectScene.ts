@@ -10,7 +10,7 @@ import { tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { keyLabel } from '../../../shared/settings';
 import { isTouchDevice } from '../../../shared/touch';
-import { drawGrid, fadeToScene, hex, HUD_LABEL_STYLE, NEON, neonText, PIXEL_FONT } from '../../../shared/ui';
+import { drawGrid, fadeToScene, hex, HUD_LABEL_STYLE, NEON, neonText, PIXEL_FONT, fadeInScene, HUD_COLOR } from '../../../shared/ui';
 
 export const SELECT_SCENE = 'Select';
 
@@ -59,7 +59,7 @@ export class SelectScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT);
     const progress = loadProgress();
     neonText(this, WIDTH / 2, 60, 'SELECT LEVEL', 24, NEON.orange);
@@ -72,7 +72,7 @@ export class SelectScene extends Phaser.Scene {
       const { x, y } = this.tileCenter(i);
       const color = this.solved[i] ? NEON.green : NEON.white;
       this.add.text(x, y - 22, String(i + 1), { fontFamily: PIXEL_FONT, fontSize: '20px', color: hex(color) }).setOrigin(0.5);
-      this.add.text(x, y + 8, def.name.toUpperCase(), { ...HUD_LABEL_STYLE, fontSize: '8px', color: '#e8e8ff' }).setOrigin(0.5);
+      this.add.text(x, y + 8, def.name.toUpperCase(), { ...HUD_LABEL_STYLE, fontSize: '8px', color: HUD_COLOR }).setOrigin(0.5);
       const best = progress[def.name];
       const line = best === undefined ? `PAR ${def.par}` : `BEST ${best} / ${def.par}`;
       this.add.text(x, y + 28, line, { ...HUD_LABEL_STYLE, fontSize: '8px', color: best !== undefined && best <= def.par ? hex(NEON.yellow) : HUD_LABEL_STYLE.color }).setOrigin(0.5);
@@ -84,7 +84,7 @@ export class SelectScene extends Phaser.Scene {
     const saved = loadCustom();
     const customBest = saved ? loadCustomBests()[customId(saved)] : undefined;
     const customLine = saved ? `CUSTOM LEVEL    PLAY IT OR PASTE ANOTHER${customBest === undefined ? '' : `    BEST ${customBest}`}` : 'CUSTOM LEVEL    PASTE YOUR OWN TO PLAY';
-    this.add.text(WIDTH / 2, BAR_Y, customLine, { ...HUD_LABEL_STYLE, color: '#e8e8ff' }).setOrigin(0.5);
+    this.add.text(WIDTH / 2, BAR_Y, customLine, { ...HUD_LABEL_STYLE, color: HUD_COLOR }).setOrigin(0.5);
     const bar = this.add.zone(WIDTH / 2, BAR_Y, BAR_W, BAR_H).setInteractive({ useHandCursor: true });
     bar.on('pointerover', () => this.select(CUSTOM, false));
     bar.on('pointerdown', () => this.play(CUSTOM));
