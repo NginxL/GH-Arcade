@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import { clearRecentUnlocks, drainRecentUnlocks, getHighScore, recordRun, TOP_SIZE, type Trophy } from './achievements';
 import { ArcadeControls } from './controls';
 import { OptionMenu } from './menu';
-import { modeIndex, modeQuery } from './modes';
-import { DAILY_MODE_LABEL, dailyResult, pastDailyLine } from './rng';
+import { modeIndex, modeQuery, withoutDay } from './modes';
+import { DAILY_MODE_LABEL, dailyResult, pastDailyLine, takeLinkedDayPlayed } from './rng';
 import { tone } from './sfx';
 import { keyLabel } from './settings';
 import { requestPersistence } from './storage';
@@ -63,6 +63,11 @@ export function buildMenu(scene: Phaser.Scene, opts: MenuOptions): void {
     .setOrigin(0.5);
 
   const startScene = opts.startScene ?? SCENE.game;
+  // Back on the menu after a run from a linked day: the link has done its job, so DAILY is today's again.
+  if (takeLinkedDayPlayed()) {
+    const { pathname, search, hash } = window.location;
+    window.history.replaceState(window.history.state, '', pathname + withoutDay(search) + hash);
+  }
   if (opts.modes) {
     let started = false;
     new OptionMenu(scene, new ArcadeControls(scene), {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkedDay, modeIndex, modeQuery, modeSlug } from './modes';
+import { linkedDay, modeIndex, modeQuery, modeSlug, withoutDay } from './modes';
 
 const LABELS = ['NORMAL', 'DAILY'];
 
@@ -68,4 +68,13 @@ describe('a link to a daily challenge day', () => {
       expect(linkedDay(search, TODAY, 60)).toBeNull();
     },
   );
+});
+
+describe('withoutDay', () => {
+  it('drops the linked day and keeps the rest of the query', () => {
+    expect(withoutDay('?mode=daily&day=2026-11-13')).toBe('?mode=daily');
+    expect(withoutDay('?day=2026-11-13')).toBe('');
+    expect(withoutDay('?mode=daily')).toBe('?mode=daily');
+    expect(withoutDay('')).toBe('');
+  });
 });

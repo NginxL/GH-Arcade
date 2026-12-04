@@ -3,6 +3,7 @@ import { askToConfirm } from './confirm';
 import { escapeHtml } from './html';
 import { getCounter, getStats, getTopScores, isUnlocked, resetTrophies, TROPHIES, unlockedAt } from '../../shared/achievements';
 import { DAILY_TAG, dailyStreak, getDailyHistory } from '../../shared/rng';
+import { onExternalChange } from '../../shared/storage';
 
 const gameTitles: Record<string, string> = Object.fromEntries(GAMES.map((g) => [g.slug, g.title]));
 const dailyGames = new Set(GAMES.filter((g) => g.tags.includes(DAILY_TAG)).map((g) => g.slug));
@@ -98,4 +99,6 @@ export function initTrophiesPanel(): void {
     }
   });
   render();
+  // The count on the button is stale after a trophy earned in a game (back button) or in another tab.
+  onExternalChange('trophies', render);
 }

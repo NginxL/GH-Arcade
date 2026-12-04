@@ -3,7 +3,7 @@ import { GAMES, type GameEntry } from '../../games/registry';
 import { registerOffline } from '../../shared/pwa';
 import { getHighScore, getStats, trophyProgress } from '../../shared/achievements';
 import { DAILY_TAG, getDailyBest, playedDaily } from '../../shared/rng';
-import { loadJSON, saveJSON } from '../../shared/storage';
+import { loadJSON, saveJSON, STORAGE_PREFIX } from '../../shared/storage';
 import { initStorageNotice } from '../../shared/storage-notice';
 import { type BestLabel, cardBest, cardHref, lastPlayedSlug, type Sort, sorted, validSort, validTag } from './cards';
 import { initDailyBanner } from './daily-banner';
@@ -126,4 +126,8 @@ for (const init of [initInstallPrompt, initDaily, initSettingsPanel, initPadPane
 // A hub restored from the back/forward cache still shows the bests from before the last game.
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) render();
+});
+// Another tab finished a run, a daily or a reset: its bests, trophies and daily chips belong on these cards too.
+window.addEventListener('storage', (e) => {
+  if (e.key === null || e.key.startsWith(STORAGE_PREFIX)) render();
 });

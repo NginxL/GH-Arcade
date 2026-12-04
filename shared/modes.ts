@@ -49,6 +49,24 @@ export function linkedDay(search: string, today: string, keepDays: number): stri
 }
 
 /**
+ * A page address's query without its linked day (the mode and anything else stay), as `location.search`
+ * would give it: "" when nothing is left. The games drop the day once a run has been played from it,
+ * so the next DAILY pick in the same tab is today's challenge and not the linked one again.
+ */
+export function withoutDay(search: string): string {
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(search);
+  } catch {
+    return search;
+  }
+  if (!params.has(DAY_PARAM)) return search;
+  params.delete(DAY_PARAM);
+  const rest = params.toString();
+  return rest ? `?${rest}` : '';
+}
+
+/**
  * Which of a menu's modes a page address asks for: the index of the label that `search` (the page's
  * `location.search`) names, or 0 (the first mode) when it names none of them.
  */

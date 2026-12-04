@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRng, DAILY_KEEP, DAILY_MODES, dailyResult, dailyRng, dailyRunFrom, dailySeed, diceFor, dailyStreak, getDailyBest, getDailyHistory, msUntilNextDaily, playedDaily, submitDailyScore, waitText } from './rng';
+import { createRng, DAILY_KEEP, DAILY_MODES, dailyResult, dailyRng, dailyRunFrom, dailySeed, diceFor, dailyStreak, getDailyBest, getDailyHistory, msUntilNextDaily, playedDaily, submitDailyScore, takeLinkedDayPlayed, waitText } from './rng';
 import { installMemoryStorage } from './test-utils';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -132,6 +132,15 @@ describe('daily challenge helpers', () => {
 
   it('dailyRunFrom is still the same day in the last millisecond before midnight UTC', () => at('2026-11-13T23:59:59.999Z', () => {
     expect(dailyRunFrom({ daily: true }, 'hop')).toMatchObject({ day: '2026-11-13', past: false });
+  }));
+
+  it('reports once that a run was started from a linked day, so the menu can drop the link', () => at('2026-11-13T12:00:00Z', () => {
+    takeLinkedDayPlayed();
+    dailyRunFrom({ daily: true }, 'hop');
+    expect(takeLinkedDayPlayed()).toBe(false);
+    dailyRunFrom({ daily: true }, 'hop', '?mode=daily&day=2026-11-12');
+    expect(takeLinkedDayPlayed()).toBe(true);
+    expect(takeLinkedDayPlayed()).toBe(false);
   }));
 
   it('dailyRunFrom plays an earlier day named by the page address as a replay', () => at('2026-11-13T12:00:00Z', () => {

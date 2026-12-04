@@ -209,6 +209,18 @@ export interface DailyRun {
   rng: (part?: string) => Rng;
 }
 
+let linkedDayPlayed = false;
+/**
+ * True once, after a daily run has been started from the day in the page address. The menu then
+ * drops that day from the address (see buildMenu), so a link is good for the visit it opened and
+ * does not pin every later DAILY pick in the tab to its day.
+ */
+export function takeLinkedDayPlayed(): boolean {
+  const played = linkedDayPlayed;
+  linkedDayPlayed = false;
+  return played;
+}
+
 /**
  * The daily challenge a game scene was started for, or null for a normal game. Call it from the
  * scene's init() with the data the menu passed (`{ daily: true }` from DAILY_MODES).
@@ -223,7 +235,9 @@ export function dailyRunFrom(
 ): DailyRun | null {
   if (!data?.daily) return null;
   const today = dailySeed();
-  const day = linkedDay(search, today, DAILY_KEEP) ?? today;
+  const linked = linkedDay(search, today, DAILY_KEEP);
+  if (linked) linkedDayPlayed = true;
+  const day = linked ?? today;
   return { day, past: day !== today, rng: (part) => dailyRng(game, day, part) };
 }
 
