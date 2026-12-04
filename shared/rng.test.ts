@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRng, DAILY_KEEP, DAILY_MODES, dailyResult, dailyRng, dailyRunFrom, dailySeed, diceFor, dailyStreak, getDailyBest, getDailyHistory, msUntilNextDaily, playedDaily, submitDailyScore, takeLinkedDayPlayed, waitText } from './rng';
+import { arcadeDailyStreak, createRng, dailiesPlayed, DAILY_KEEP, DAILY_MODES, dailyResult, dailyRng, dailyRunFrom, dailySeed, diceFor, dailyStreak, getDailyBest, getDailyHistory, msUntilNextDaily, playedDaily, submitDailyScore, takeLinkedDayPlayed, waitText } from './rng';
 import { installMemoryStorage } from './test-utils';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -317,5 +317,54 @@ describe('dailyStreak', () => {
     play('2025-12-29', '2025-12-31', '2026-01-01', '2026-02-28', '2026-03-01');
     expect(dailyStreak('hop', '2026-01-01')).toBe(2);
     expect(dailyStreak('hop', '2026-03-01')).toBe(2);
+  });
+});
+
+describe('dailies across the arcade', () => {
+  const GAMES = ['snake', 'hop', 'stack'];
+
+  it('dailiesPlayed lists the games whose daily was finished that day, in the order given', () => {
+    installMemoryStorage();
+    submitDailyScore('stack', 10, '2026-11-13');
+    submitDailyScore('snake', 0, '2026-11-13');
+    submitDailyScore('hop', 10, '2026-11-12');
+    expect(dailiesPlayed(GAMES, '2026-11-13')).toEqual(['snake', 'stack']);
+    expect(dailiesPlayed(GAMES, '2026-11-12')).toEqual(['hop']);
+    expect(dailiesPlayed(GAMES, '2026-11-11')).toEqual([]);
+  });
+
+  it('dailiesPlayed only looks at the games it is given', () => {
+    installMemoryStorage();
+    submitDailyScore('glide', 10, '2026-11-13');
+    expect(dailiesPlayed(GAMES, '2026-11-13')).toEqual([]);
+  });
+
+  it('arcadeDailyStreak is 0 before the first daily run', () => {
+    installMemoryStorage();
+    expect(arcadeDailyStreak(GAMES, '2026-11-13')).toBe(0);
+  });
+
+  it('arcadeDailyStreak counts a day when any one of the games was played', () => {
+    installMemoryStorage();
+    submitDailyScore('snake', 10, '2026-11-11');
+    submitDailyScore('hop', 10, '2026-11-12');
+    submitDailyScore('stack', 0, '2026-11-13');
+    expect(arcadeDailyStreak(GAMES, '2026-11-13')).toBe(3);
+    // No single game has more than a day.
+    expect(Math.max(...GAMES.map((game) => dailyStreak(game, '2026-11-13')))).toBe(1);
+  });
+
+  it('arcadeDailyStreak counts a day once however many games were played on it', () => {
+    installMemoryStorage();
+    for (const game of GAMES) submitDailyScore(game, 10, '2026-11-13');
+    expect(arcadeDailyStreak(GAMES, '2026-11-13')).toBe(1);
+  });
+
+  it('arcadeDailyStreak still stands when today has not been played yet, and ends after a missed day', () => {
+    installMemoryStorage();
+    submitDailyScore('snake', 10, '2026-11-11');
+    submitDailyScore('hop', 10, '2026-11-12');
+    expect(arcadeDailyStreak(GAMES, '2026-11-13')).toBe(2);
+    expect(arcadeDailyStreak(GAMES, '2026-11-14')).toBe(0);
   });
 });

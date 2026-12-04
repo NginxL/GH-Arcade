@@ -1,25 +1,46 @@
-import { msUntilNextDaily, waitText } from '../../shared/rng';
+import type { GameEntry } from '../../games/registry';
+import { msUntilNextDaily, playedDaily, waitText } from '../../shared/rng';
+import { cardHref } from './cards';
+import { dailiesToday, dailiesTodayText } from './dailies-today';
+import { escapeHtml } from './html';
 
 /**
- * The daily challenge changes at midnight UTC, which is the middle of the day for many players, so
- * the hub says how long is left and, when the new day comes, calls `render` to move the "Daily"
- * chips on the cards on to it. Call it only when some game has a daily challenge.
+ * The hub's line about today's daily challenges: how many are played, which are still waiting (each
+ * a link that opens its game on DAILY) and how long is left. The daily challenge changes at
+ * midnight UTC, which is the middle of the day for many players, so when the new day comes it calls
+ * `render` to move the "Daily" chips on the cards on to it. `dailyGames` are the games with a daily
+ * challenge; call it only when there is one. Returns a function that brings the line up to date
+ * with the saved results, for whenever the cards are redrawn.
  */
-export function initDailyBanner(render: () => void): void {
-  const nextDaily = document.querySelector<HTMLParagraphElement>('#next-daily')!;
-  const showNextDaily = () => {
-    nextDaily.textContent = `Next daily challenge in ${waitText(msUntilNextDaily())}`;
+export function initDailyBanner(render: () => void, dailyGames: readonly GameEntry[]): () => void {
+  const banner = document.querySelector<HTMLParagraphElement>('#next-daily')!;
+  const summary = document.createElement('span');
+  const left = document.createElement('span');
+  left.className = 'dailies-left';
+  banner.replaceChildren(summary, left);
+
+  // The line is redrawn every minute and on every keystroke in the search box, so the links are
+  // only rebuilt when they change: one that has the focus keeps it.
+  let shownLeft = '';
+  const show = () => {
+    const today = dailiesToday(dailyGames, (slug) => playedDaily(slug));
+    summary.textContent = `${dailiesTodayText(today)}. Next in ${waitText(msUntilNextDaily())}.`;
+    const links = today.left.map((g) => `<a href="${escapeHtml(cardHref(g.slug, true))}">${escapeHtml(g.title)}</a>`).join(' · ');
+    const html = links ? `Still to play: ${links}` : '';
+    if (html !== shownLeft) left.innerHTML = shownLeft = html;
+    left.hidden = !html;
   };
   const scheduleDailyRollover = () => {
     // A moment past midnight, so the new date is certain to be in force when the cards are redrawn.
     window.setTimeout(() => {
       render();
-      showNextDaily();
+      show();
       scheduleDailyRollover();
     }, msUntilNextDaily() + 500);
   };
-  nextDaily.hidden = false;
-  showNextDaily();
-  window.setInterval(showNextDaily, 60_000);
+  banner.hidden = false;
+  show();
+  window.setInterval(show, 60_000);
   scheduleDailyRollover();
+  return show;
 }

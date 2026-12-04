@@ -468,3 +468,71 @@ describe('top scores', () => {
     expect(a.getHighScore('snake')).toBe(0);
   });
 });
+
+describe('recordDailyPlay', () => {
+  const DAILY_GAMES = registry.filter((g) => g.tags.includes('daily')).map((g) => g.slug);
+  const day = (n: number) => `2026-11-${String(n).padStart(2, '0')}`;
+
+  /** Finishes a game's daily on a day the way the game-over screen does: the result first, then the report. */
+  async function freshDaily() {
+    const { a } = await fresh();
+    const rng = await import('./rng');
+    const play = (game: string, on: string) => {
+      const first = !rng.playedDaily(game, on);
+      rng.submitDailyScore(game, 10, on);
+      a.recordDailyPlay(on, first);
+    };
+    return { a, play };
+  }
+
+  it('there are enough daily games to earn the one-day trophy', async () => {
+    const { a } = await fresh();
+    const needed = a.TROPHIES.find((t) => t.id === 'arcade.daily-day')!.threshold!;
+    expect(DAILY_GAMES.length).toBeGreaterThanOrEqual(needed);
+  });
+
+  it('counts each game once a day toward the running total', async () => {
+    const { a, play } = await freshDaily();
+    play('hop', day(13));
+    play('hop', day(13));
+    expect(a.getCounter('arcade.dailies')).toBe(1);
+    play('snake', day(13));
+    play('hop', day(14));
+    expect(a.getCounter('arcade.dailies')).toBe(3);
+  });
+
+  it('unlocks the total trophy at its target', async () => {
+    const { a, play } = await freshDaily();
+    const target = a.TROPHIES.find((t) => t.id === 'arcade.dailies')!.target!;
+    // Every other day, so the streak trophy stays out of it.
+    for (let i = 0; i < target - 1; i++) play(i % 2 ? 'hop' : 'snake', day(1 + 2 * Math.floor(i / 2)));
+    expect(a.isUnlocked('arcade.dailies')).toBe(false);
+    play('stack', day(1));
+    expect(a.isUnlocked('arcade.dailies')).toBe(true);
+    expect(a.isUnlocked('arcade.daily-streak')).toBe(false);
+  });
+
+  it('unlocks the one-day trophy on the fifth different daily of a day, not across days', async () => {
+    const { a, play } = await freshDaily();
+    for (const game of DAILY_GAMES.slice(0, 4)) play(game, day(13));
+    play(DAILY_GAMES[0], day(13));
+    play(DAILY_GAMES[4], day(15));
+    expect(a.isUnlocked('arcade.daily-day')).toBe(false);
+    play(DAILY_GAMES[4], day(13));
+    expect(a.isUnlocked('arcade.daily-day')).toBe(true);
+  });
+
+  it('unlocks the streak trophy on the seventh day in a row, whichever game was played', async () => {
+    const { a, play } = await freshDaily();
+    for (let n = 1; n <= 6; n++) play(DAILY_GAMES[n % 3], day(n));
+    expect(a.isUnlocked('arcade.daily-streak')).toBe(false);
+    play(DAILY_GAMES[0], day(7));
+    expect(a.isUnlocked('arcade.daily-streak')).toBe(true);
+  });
+
+  it('does not unlock the streak trophy across a missed day', async () => {
+    const { a, play } = await freshDaily();
+    for (const n of [1, 2, 3, 5, 6, 7, 8]) play('hop', day(n));
+    expect(a.isUnlocked('arcade.daily-streak')).toBe(false);
+  });
+});

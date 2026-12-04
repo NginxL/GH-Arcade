@@ -10,6 +10,8 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Hub: a game added in the last 30 days carries a New marker until you have played it.
 - Neon Golf: hot-seat stroke play for 2 to 4 players on one device. Each player holes out in turn, the scorecard shows everyone, and the fewest strokes wins.
 - Neon Breakout and Neon Maze have a Daily mode: the same power-up drops in Breakout and the same chaser choices in Maze for everyone on a given UTC date, each with its own result and streak.
+- Hub: the Trophies panel links each game's earlier daily results, and the days you missed in the last week, to a replay of that day's challenge. Replays do not count toward today's result or the streak.
+- Hub: the daily line shows how many of today's daily challenges you have played and links the ones still waiting. Three new arcade trophies reward daily play: 25 dailies, 5 games' dailies in one day, and a 7-day streak.
 
 ### Changed
 

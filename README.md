@@ -35,7 +35,7 @@ No accounts. No ads. Keyboard, touch or gamepad, solo or with a friend. Install 
 
 ## Games
 
-<p align="center"><b>23 games</b> · <b>17</b> with a daily challenge · <b>6</b> with modes for two or more players · <b>95</b> trophies to earn</p>
+<p align="center"><b>23 games</b> · <b>17</b> with a daily challenge · <b>6</b> with modes for two or more players · <b>98</b> trophies to earn</p>
 
 ### Neon Breakout
 
@@ -302,7 +302,7 @@ Every game also supports <kbd>P</kbd> / <kbd>Esc</kbd> / <kbd>Start</kbd> to pau
 | **Pause menu and game over** | Every game pauses into a menu: resume, restart, settings (volume, sound, motion, colors and gamepad rumble), main menu or back to the arcade. Game over shows the trophies you just earned, with Play again, Menu and Arcade options. |
 | **Page controls** | On-screen pause and fullscreen buttons, a loading indicator, and a hint to rotate your phone for games that play best in landscape. The screen stays on during a run, even when you play with a gamepad, and may sleep again once you pause or the run ends. |
 | **Couch-friendly hub** | Browse the cabinets with the arrow keys or a gamepad: <kbd>A</kbd> opens a game, <kbd>LB</kbd> <kbd>RB</kbd> switch filters, <kbd>Y</kbd> shows trophies and <kbd>Start</kbd> opens settings. Panels work the same way, and <kbd>B</kbd> closes them. |
-| **Trophies and stats** | 95 trophies across the arcade, with plays and best scores per game in the Trophies panel. Saved on your device, no sign-up. |
+| **Trophies and stats** | 98 trophies across the arcade, with plays and best scores per game in the Trophies panel. Saved on your device, no sign-up. |
 | **Settings and accessibility** | Volume, reduced motion (no shake or flashes), a colorblind-friendly palette, rebindable keys and gamepad buttons, gamepad rumble on impacts (can be turned off), and touch options: button size, a left-handed layout and vibration. |
 | **Zero-asset audio** | Sound effects are synthesized live with the Web Audio API, so there are no audio files to download. |
 | **Fast loads** | Each game is its own page and bundle. Phaser is split into one shared file that your browser caches across games. |

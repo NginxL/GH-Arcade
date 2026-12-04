@@ -222,6 +222,10 @@ main {
 .no-match { margin: 24px 0; color: var(--muted); }
 
 .next-daily { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.dailies-left { display: block; margin-top: 4px; }
+.dailies-left[hidden] { display: none; }
+.dailies-left a { color: var(--cyan); }
+.dailies-left a:hover { color: var(--fg); }
 
 .grid {
   list-style: none;
@@ -558,6 +562,9 @@ main {
   font-size: 13px;
 }
 .daily-history strong { color: var(--green); font-weight: 500; }
+.daily-history a { color: var(--cyan); }
+.daily-history a:hover { color: var(--fg); }
+.daily-history.replays { font-size: 12px; }
 
 .trophy-grid {
   list-style: none;

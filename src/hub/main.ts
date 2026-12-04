@@ -77,6 +77,9 @@ function card(game: GameEntry, isLastPlayed: boolean): HTMLLIElement {
   return li;
 }
 
+// Brings the line about today's dailies up to date; set once that line is wired up (initDaily below).
+let showDailies = (): void => undefined;
+
 function render(): void {
   const tagged = activeTag ? games.filter((g) => g.tags.includes(activeTag!)) : games;
   const visible = sorted(tagged.filter((g) => matchesSearch(g, searchInput.value)), sort, getStats);
@@ -84,6 +87,7 @@ function render(): void {
   grid.replaceChildren(...visible.map((g) => card(g, g.slug === last)));
   count.textContent = `(${visible.length})`;
   noMatch.hidden = visible.length > 0;
+  showDailies();
 }
 
 // Search narrows the grid as you type, on top of the tag filter. "/" jumps to the box and Esc clears it.
@@ -132,9 +136,10 @@ render();
 // Trophies can be reset in their dialog, which changes the chips on the cards.
 document.querySelector('#trophies')?.addEventListener('close', render);
 
-// The daily countdown is only worth showing when some game has a daily challenge.
+// The line about today's dailies is only worth showing when some game has a daily challenge.
 const initDaily = () => {
-  if (games.some((g) => g.tags.includes(DAILY_TAG))) initDailyBanner(render);
+  const dailyGames = games.filter((g) => g.tags.includes(DAILY_TAG));
+  if (dailyGames.length) showDailies = initDailyBanner(render, dailyGames);
 };
 // Everything else is wired up after the grid is on screen, and a part that fails must never hide the games.
 for (const init of [initInstallPrompt, initDaily, initSettingsPanel, initPadPanel, initDataPanel, initTrophiesPanel, initHubNavigation]) {

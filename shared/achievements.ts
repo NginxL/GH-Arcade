@@ -1,5 +1,6 @@
 import { GAMES } from '../games/registry';
 import { GAME_MANIFESTS } from './game-manifests';
+import { arcadeDailyStreak, DAILY_TAG, dailiesPlayed } from './rng';
 import { normaliseTop, numberMap, TOP_SIZE, type TopScore } from './saved-shapes';
 import { isRecord, loadJSON, onExternalChange, removeJSON, saveJSON, savedNumber, STORAGE_PREFIX } from './storage';
 import type { Trophy, TrophyDef } from './trophy-types';
@@ -24,6 +25,11 @@ const ARCADE_TROPHIES = [
   { id: 'arcade.all', title: 'Arcade Regular', description: 'Play every game in the arcade' },
   { id: 'arcade.plays', title: 'Insert Another Coin', description: 'Play 25 games', counter: 'arcade.plays', target: 25 },
   { id: 'arcade.case', title: 'Trophy Case', description: 'Unlock 10 other trophies' },
+  // Daily play, counted across every game with a daily challenge (see recordDailyPlay). The one-day
+  // trophy asks for a fixed number, not "all of them", so a new daily game never makes it harder.
+  { id: 'arcade.dailies', title: 'Daily Grind', description: 'Play 25 daily challenges, counting each game once a day', counter: 'arcade.dailies', target: 25 },
+  { id: 'arcade.daily-day', title: 'Five a Day', description: 'Play the daily challenge of 5 games in one day', threshold: 5 },
+  { id: 'arcade.daily-streak', title: 'Week Streak', description: 'Play a daily challenge 7 days in a row', threshold: 7 },
 ] as const satisfies readonly TrophyDef[];
 type ArcadeTrophyId = (typeof ARCADE_TROPHIES)[number]['id'];
 /** The counter names used by a list of trophies (never, if none of them has a counter). */
@@ -46,6 +52,8 @@ export const TROPHIES: Trophy[] = [
 
 /** Every game on the hub; the "play every game" trophy needs a play in each. */
 const GAME_SLUGS = GAMES.map((g) => g.slug);
+/** The games with a daily challenge; the arcade's daily trophies count across all of them. */
+const DAILY_SLUGS = GAMES.filter((g) => g.tags.includes(DAILY_TAG)).map((g) => g.slug);
 
 export interface GameStats {
   plays: number;
@@ -270,6 +278,22 @@ export function recordRun(game: string, runScore?: number): { isRecord: boolean;
   const everyGame: ArcadeTrophyId = 'arcade.all';
   if (GAME_SLUGS.every((slug) => (save.games[slug]?.plays ?? 0) > 0)) unlock(everyGame);
   return { isRecord, rank };
+}
+
+/**
+ * Counts a finished daily challenge toward the arcade's daily trophies. Call it once the result of
+ * `day` is saved (shared/scenes.ts does, for every game) and before the run is recorded, so the
+ * count is written with the run. `first` says this was the game's first finished run of that day:
+ * only those add to the running total, so playing one challenge over and over earns nothing.
+ * A replay of an earlier day is not a daily result and must not be reported here.
+ */
+export function recordDailyPlay(day: string, first: boolean): void {
+  const total: CounterOf<typeof ARCADE_TROPHIES> = 'arcade.dailies';
+  if (first) addCounter(total);
+  const inOneDay: ThresholdIdOf<typeof ARCADE_TROPHIES> = 'arcade.daily-day';
+  reach(inOneDay, dailiesPlayed(DAILY_SLUGS, day).length);
+  const streak: ThresholdIdOf<typeof ARCADE_TROPHIES> = 'arcade.daily-streak';
+  reach(streak, arcadeDailyStreak(DAILY_SLUGS, day));
 }
 
 /** The best score recorded for a game, or 0. */

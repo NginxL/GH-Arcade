@@ -1,17 +1,17 @@
 import Phaser from 'phaser';
-import { clearRecentUnlocks, drainRecentUnlocks, getHighScore, recordRun, TOP_SIZE, type Trophy } from './achievements';
+import { clearRecentUnlocks, drainRecentUnlocks, getHighScore, recordDailyPlay, recordRun, TOP_SIZE, type Trophy } from './achievements';
 import { ArcadeControls } from './controls';
 import { OptionMenu } from './menu';
 import { modeIndex, modeQuery, withoutDay } from './modes';
-import { DAILY_MODE_LABEL, dailyResult, pastDailyLine, takeLinkedDayPlayed } from './rng';
-import { tone } from './sfx';
+import { DAILY_MODE_LABEL, dailyResult, pastDailyLine, playedDaily, takeLinkedDayPlayed } from './rng';
+import { playNotes, SUCCESS_NOTES } from './sfx';
 import { keyLabel } from './settings';
 import { requestPersistence } from './storage';
 import { canShare, resultText, shareResult } from './share';
 import { openSharePanel } from './share-panel';
 import { showToast } from './toast';
 import { isTouchDevice } from './touch';
-import { blinkingPrompt, fadeToScene, NEON, neonText, onStart } from './ui';
+import { blinkingPrompt, fadeInScene, fadeToScene, MUTED_COLOR, NEON, neonText, onStart } from './ui';
 
 /**
  * Scene keys the shared modules rely on. Every game registers a menu scene as 'Menu', its gameplay
@@ -57,7 +57,7 @@ export function buildMenu(scene: Phaser.Scene, opts: MenuOptions): void {
     .text(width / 2, height - 60, opts.help, {
       fontFamily: 'system-ui, sans-serif',
       fontSize: '15px',
-      color: '#8a8ab8',
+      color: MUTED_COLOR,
       align: 'center',
       lineSpacing: 6,
     })
@@ -116,9 +116,15 @@ export function finishRun(gameId: string, score?: number): { isRecord: boolean; 
  * (`dailyPast`) is a normal run as far as the records go: it leaves the daily results alone.
  */
 export function recordGameOver(data: GameOverData): { isRecord: boolean; rank: number; earned: Trophy[]; detail?: string } {
-  const result = finishRun(data.gameId, data.score);
-  if (!data.daily) return { ...result, detail: data.detail };
-  return { ...result, detail: data.dailyPast ? pastDailyLine(data.daily) : dailyResult(data.gameId, data.score, data.daily) };
+  let detail = data.detail;
+  if (data.daily && data.dailyPast) detail = pastDailyLine(data.daily);
+  else if (data.daily) {
+    // The day's result comes before the run, so an arcade trophy for daily play is among the trophies this run earned.
+    const first = !playedDaily(data.gameId, data.daily);
+    detail = dailyResult(data.gameId, data.score, data.daily);
+    recordDailyPlay(data.daily, first);
+  }
+  return { ...finishRun(data.gameId, data.score), detail };
 }
 
 const restartData = new WeakMap<Phaser.Scene, object>();
@@ -201,7 +207,7 @@ export function showMatchResult(
   neonText(scene, width / 2, 200, opts.title, 36, opts.color).setDepth(41);
   neonText(scene, width / 2, 270, opts.tally, 28, NEON.white).setDepth(41);
   if (earned.length) neonText(scene, width / 2, 330, trophyLine(earned), 11, NEON.green).setDepth(41);
-  [523, 659, 784, 1047].forEach((f, i) => scene.time.delayedCall(i * 110, () => tone({ freq: f, duration: 0.18, type: 'triangle', volume: 0.09 })));
+  playNotes(scene, SUCCESS_NOTES, { stepMs: 110, duration: 0.18, type: 'triangle', volume: 0.09 });
   // Short delay so the input that ended the match doesn't instantly pick an option.
   scene.time.delayedCall(700, () => {
     let chosen = false;
@@ -253,7 +259,7 @@ export class ArcadeGameOverScene extends Phaser.Scene {
   create(data: GameOverData): void {
     const { width } = this.scale.gameSize;
     const { isRecord, rank, earned, detail } = recordGameOver(data);
-    this.cameras.main.fadeIn(250, 5, 5, 13);
+    fadeInScene(this);
 
     neonText(this, width / 2, 130, 'GAME OVER', 48, NEON.pink);
     neonText(this, width / 2, 220, data.score.toLocaleString(), 40, NEON.cyan);

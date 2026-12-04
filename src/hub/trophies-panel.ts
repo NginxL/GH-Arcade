@@ -2,7 +2,9 @@ import { GAMES } from '../../games/registry';
 import { askToConfirm } from './confirm';
 import { escapeHtml } from './html';
 import { getCounter, getStats, getTopScores, isUnlocked, resetTrophies, TROPHIES, unlockedAt } from '../../shared/achievements';
-import { DAILY_TAG, dailyStreak, getDailyHistory } from '../../shared/rng';
+import { canReplay, missedDays, pastDailyHref } from './past-dailies';
+import { dailiesTodayText } from './dailies-today';
+import { arcadeDailyStreak, dailiesPlayed, DAILY_TAG, dailySeed, dailyStreak, getDailyHistory } from '../../shared/rng';
 import { onExternalChange } from '../../shared/storage';
 
 const gameTitles: Record<string, string> = Object.fromEntries(GAMES.map((g) => [g.slug, g.title]));
@@ -14,15 +16,42 @@ const DAILY_SHOWN = 7;
 /** "Nov 12" for a yyyy-mm-dd day, read as the UTC date it names. */
 const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-/** A game's daily challenge line: the current streak and its most recent results, or nothing if it was never played. */
+/** A day's name as a link that opens the game on that day's challenge, as a replay. */
+function replayLink(game: string, day: string): string {
+  const name = escapeHtml(shortDay(day));
+  return `<a href="${escapeHtml(pastDailyHref(game, day))}" title="Replay ${name}: not counted toward today's result or the streak">${name}</a>`;
+}
+
+/**
+ * A game's daily challenge lines: the current streak and its most recent results, then the days of
+ * the last week it missed. Every earlier day that can still be opened is a link to its replay.
+ * Nothing for a game that has never been played.
+ */
 function dailyLine(game: string): string {
   if (!dailyGames.has(game)) return '';
   const history = getDailyHistory(game);
   const days = Object.keys(history).sort().reverse().slice(0, DAILY_SHOWN);
-  if (!days.length) return '';
+  if (!days.length && !getStats(game).plays) return '';
+  const today = dailySeed();
   const streak = dailyStreak(game);
-  const results = days.map((day) => `${escapeHtml(shortDay(day))} <strong>${history[day].toLocaleString()}</strong>`).join(' · ');
-  return `<p class="daily-history">Daily${streak > 1 ? `, ${streak} days in a row` : ''}: ${results}</p>`;
+  const results = days
+    .map((day) => `${canReplay(day, today) ? replayLink(game, day) : escapeHtml(shortDay(day))} <strong>${history[day].toLocaleString()}</strong>`)
+    .join(' · ');
+  const missed = missedDays((day) => day in history, today);
+  const line = days.length ? `<p class="daily-history">Daily${streak > 1 ? `, ${streak} days in a row` : ''}: ${results}</p>` : '';
+  if (!missed.length && !days.some((day) => canReplay(day, today))) return line;
+  // Said beside the links, as the game-over screen of a replay says it (pastDailyLine in shared/rng.ts).
+  const note = `Earlier days open as replays, which do not count toward today's result or the streak.`;
+  return `${line}<p class="daily-history replays">${note}${missed.length ? ` Missed: ${missed.map((day) => replayLink(game, day)).join(' · ')}` : ''}</p>`;
+}
+
+/** The Arcade section's line about daily play across every game: today's count and the arcade-wide streak. */
+function arcadeDailyLine(): string {
+  if (!dailyGames.size) return '';
+  const slugs = [...dailyGames];
+  const streak = arcadeDailyStreak(slugs);
+  const today = dailiesTodayText({ total: slugs.length, played: dailiesPlayed(slugs).length });
+  return `<p class="daily-history">${escapeHtml(today)}${streak > 1 ? `, a daily ${streak} days in a row` : ''}</p>`;
 }
 
 /** Wires up the Trophies dialog: every trophy grouped by game, with plays and best scores. */
@@ -79,7 +108,7 @@ export function initTrophiesPanel(): void {
                 .map((e) => `<li><strong>${e.score.toLocaleString()}</strong>${e.at ? ` <span>${new Date(e.at).toLocaleDateString()}</span>` : ''}</li>`)
                 .join('')}</ol>`
             : '';
-        return `<section><h3>${escapeHtml(game === 'arcade' ? 'Arcade' : gameTitles[game])} <small>${statLine}</small></h3>${dailyLine(game)}${table}${grid}</section>`;
+        return `<section><h3>${escapeHtml(game === 'arcade' ? 'Arcade' : gameTitles[game])} <small>${statLine}</small></h3>${game === 'arcade' ? arcadeDailyLine() : dailyLine(game)}${table}${grid}</section>`;
       })
       .join('');
   };

@@ -163,13 +163,33 @@ function previousDay(day: string): string {
  */
 export function dailyStreak(game: string, today: string = dailySeed()): number {
   const history = getDailyHistory(game);
-  let day = today in history ? today : previousDay(today);
+  return streakOf((day) => day in history, today);
+}
+
+/** The days in a row that `played` holds for, counting back from today, or from yesterday when today has not been played yet. */
+function streakOf(played: (day: string) => boolean, today: string): number {
+  let day = played(today) ? today : previousDay(today);
   let streak = 0;
-  while (day in history) {
+  while (played(day)) {
     streak++;
     day = previousDay(day);
   }
   return streak;
+}
+
+/** The games among `games` (slugs) whose daily challenge this device has finished on the given day (today by default), in the order given. */
+export function dailiesPlayed(games: readonly string[], day: string = dailySeed()): string[] {
+  return games.filter((game) => playedDaily(game, day));
+}
+
+/**
+ * The arcade's daily streak: how many days in a row at least one of `games` had its daily challenge
+ * played, counting back from today. Like a game's own streak, one that reached yesterday still
+ * stands until today is over.
+ */
+export function arcadeDailyStreak(games: readonly string[], today: string = dailySeed()): number {
+  const days = new Set(games.flatMap((game) => Object.keys(getDailyHistory(game))));
+  return streakOf((day) => days.has(day), today);
 }
 
 /** The tag in games/registry.json that marks a game with a daily challenge; the hub shows today's result for those. */
