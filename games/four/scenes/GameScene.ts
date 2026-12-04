@@ -30,7 +30,7 @@ import {
   TURN_GAP_MS,
   WIDTH,
 } from '../config';
-import { chooseMove } from '../cpu';
+import { type MovePlan, planMove } from '../cpu';
 import { drawPoints, earnsTrophies, firstMover, matchWinner, readBestRun, runDetail, winPoints } from '../scoring';
 import type { TROPHIES } from '../trophies';
 import { trophiesFor } from '../../../shared/achievements';
@@ -89,6 +89,8 @@ export class GameScene extends Phaser.Scene {
   private cursor = 3;
   /** True once the CPU has picked its column and its disc hovers there. */
   private cpuAimed = false;
+  /** The CPU's move while it is being worked out, a piece a frame. */
+  private plan: MovePlan | null = null;
   private winLines: Win | null = null;
 
   private readonly repeat = new HoldRepeat<Side>(['left', 'right'], { delayMs: CURSOR_REPEAT_DELAY_MS, rateMs: CURSOR_REPEAT_MS });
@@ -124,6 +126,7 @@ export class GameScene extends Phaser.Scene {
     this.bestRun = readBestRun(loadJSON<unknown>(STREAK_KEY, null));
     this.cursor = Math.floor(COLS / 2);
     this.cpuAimed = false;
+    this.plan = null;
     this.winLines = null;
     this.repeat.reset();
     // The scene's objects were destroyed with the last run; only the references are left to drop.
@@ -303,6 +306,8 @@ export class GameScene extends Phaser.Scene {
     this.cpuAimed = false;
     if (this.isCpu(this.turn)) {
       this.phase = 'cpu';
+      // The search runs during the thinking pause (see update), so the pause does not grow by its length.
+      this.plan = planMove(this.board, this.turn, this.cpuLevel, this.rng.next);
       this.time.delayedCall(CPU_THINK_MS, () => this.cpuMove());
     } else {
       this.phase = 'turn';
@@ -314,7 +319,9 @@ export class GameScene extends Phaser.Scene {
   /** The CPU picks its column, lets its disc hover there for a moment so the move can be read, then drops it. */
   private cpuMove(): void {
     if (this.phase !== 'cpu') return;
-    const col = chooseMove(this.board, this.turn, this.cpuLevel, this.rng.next);
+    // Whatever thinking the frames since the turn began did not get to is finished here.
+    const col = (this.plan ?? planMove(this.board, this.turn, this.cpuLevel, this.rng.next)).move();
+    this.plan = null;
     if (col < 0) return;
     this.cursor = col;
     this.cpuAimed = true;
@@ -508,6 +515,8 @@ export class GameScene extends Phaser.Scene {
 
   update(_time: number, deltaMs: number): void {
     if (this.pause.isPaused) return;
+    // One piece of the CPU's thinking a frame, so a long search never holds up a single frame.
+    if (this.phase === 'cpu') this.plan?.step();
     if (this.phase !== 'turn') return;
     // Hot seat: whoever's turn it is can use either seat's keys or pad.
     const steps = this.repeat.update(

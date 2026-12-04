@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../shared/rng';
 import { boardFrom, type Cell, createBoard, drop, findWin, isFull, legalMoves, other, type Player } from './board';
 import { COLS, CPU_DEPTH, type CpuLevel } from './config';
-import { bestMoves, chooseMove, COLUMN_ORDER, evaluate, nodesVisited, winningMove } from './cpu';
+import { bestMoves, chooseMove, COLUMN_ORDER, evaluate, nodesVisited, planMove, winningMove } from './cpu';
 
 const LEVELS: readonly CpuLevel[] = ['easy', 'normal', 'hard'];
 
@@ -164,5 +164,127 @@ describe('CPU strength', () => {
       return nodesVisited() - before;
     };
     expect(count()).toBe(count());
+  });
+});
+
+/** A board some random moves into a game, with no line of four on it, and whose turn it is. */
+function midGame(seed: string, moves: number): { board: Cell[]; turn: Player } | null {
+  const rng = createRng(seed);
+  let board: Cell[] = createBoard();
+  let turn: Player = 1;
+  for (let i = 0; i < moves; i++) {
+    const legal = legalMoves(board);
+    const placed = drop(board, legal[Math.floor(rng.next() * legal.length)], turn);
+    if (!placed || findWin(board = placed.board)) return null;
+    turn = other(turn);
+  }
+  return isFull(board) ? null : { board, turn };
+}
+
+/** The search's rules written the slow, plain way: every position scored from scratch with `evaluate`, nothing pruned. */
+function plainValue(board: Cell[], player: Player, depth: number): number {
+  if (winningMove(board, player) >= 0) return 100000 + depth;
+  let best = -Infinity;
+  for (const col of legalMoves(board)) {
+    const after = drop(board, col, player)!.board;
+    const score = isFull(after) ? 0 : depth <= 1 ? evaluate(after, player) : -plainValue(after, other(player), depth - 1);
+    if (score > best) best = score;
+  }
+  return best;
+}
+
+function plainBestMoves(board: Cell[], player: Player, depth: number): number[] {
+  const win = winningMove(board, player);
+  if (win >= 0) return [win];
+  let best = -Infinity;
+  let moves: number[] = [];
+  for (const col of COLUMN_ORDER) {
+    const placed = drop(board, col, player);
+    if (!placed) continue;
+    const score = isFull(placed.board) ? 0 : depth <= 1 ? evaluate(placed.board, player) : -plainValue(placed.board, other(player), depth - 1);
+    if (score > best) {
+      best = score;
+      moves = [col];
+    } else if (score === best) {
+      moves.push(col);
+    }
+  }
+  return moves;
+}
+
+describe('the search against a plain one', () => {
+  it('finds the same best moves as a search that scores every position from scratch', () => {
+    let checked = 0;
+    for (let seed = 0; seed < 12; seed++) {
+      for (const moves of [0, 3, 8, 14, 22, 30, 38]) {
+        const start = midGame(`plain-${seed}-${moves}`, moves);
+        if (!start) continue;
+        for (let depth = 1; depth <= 4; depth++) {
+          expect(bestMoves(start.board, start.turn, depth), `seed ${seed}, ${moves} moves in, depth ${depth}`).toEqual(plainBestMoves(start.board, start.turn, depth));
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(150);
+  });
+});
+
+describe('planMove', () => {
+  it('reaches the move chooseMove makes, in a few short steps', () => {
+    for (const level of LEVELS) {
+      for (let seed = 0; seed < 6; seed++) {
+        const start = midGame(`plan-${seed}`, seed * 3);
+        if (!start) continue;
+        const plan = planMove(start.board, start.turn, level, createRng(seed).next);
+        let steps = 1;
+        while (!plan.step()) steps++;
+        expect(steps).toBeLessThanOrEqual(COLS);
+        expect(plan.move(), `${level}, seed ${seed}`).toBe(chooseMove(start.board, start.turn, level, createRng(seed).next));
+      }
+    }
+  });
+
+  it('splits the hard search so that no step does all of it', () => {
+    const board = boardFrom(['.......', '.......', '.......', '...2...', '..12...', '..11.2.']);
+    const plan = planMove(board, 1, 'hard', createRng(1).next);
+    const start = nodesVisited();
+    let most = 0;
+    let before = start;
+    let done = false;
+    while (!done) {
+      done = plan.step();
+      most = Math.max(most, nodesVisited() - before);
+      before = nodesVisited();
+    }
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThan(before - start);
+  });
+
+  it('takes no random numbers until the move is asked for, and gives the same move every time after', () => {
+    let calls = 0;
+    const rng = createRng(5);
+    const next = () => {
+      calls++;
+      return rng.next();
+    };
+    const plan = planMove(createBoard(), 1, 'hard', next);
+    while (!plan.step());
+    expect(calls).toBe(0);
+    const move = plan.move();
+    expect(plan.move()).toBe(move);
+    expect(calls).toBe(1);
+  });
+
+  it('finishes the thinking when the move is asked for early', () => {
+    const board = boardFrom(MUST_BLOCK);
+    expect(planMove(board, 2, 'hard', createRng(1).next).move()).toBe(3);
+    expect(planMove(boardFrom(CAN_WIN), 2, 'normal', createRng(1).next).move()).toBe(6);
+  });
+
+  it('answers -1 on a full board', () => {
+    const full = boardFrom(['1212121', '1212121', '2121212', '2121212', '1212121', '1212121']);
+    const plan = planMove(full, 1, 'hard', createRng(1).next);
+    expect(plan.step()).toBe(true);
+    expect(plan.move()).toBe(-1);
   });
 });
