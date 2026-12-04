@@ -8,6 +8,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 
 - Hub: a search box finds games by title, description or tag as you type. Press / to jump to it and Esc to clear it.
 - Hub: a game added in the last 30 days carries a New marker until you have played it.
+- Neon Golf: hot-seat stroke play for 2 to 4 players on one device. Each player holes out in turn, the scorecard shows everyone, and the fewest strokes wins.
 
 ### Changed
 

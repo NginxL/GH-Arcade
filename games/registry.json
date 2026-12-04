@@ -156,10 +156,11 @@
   {
     "slug": "golf",
     "title": "Neon Golf",
-    "description": "Nine neon mini golf holes with sand traps, water, boost pads and sliding blockers. Drag back, let fly, and sink it in as few strokes as you can.",
+    "description": "Nine neon mini golf holes with sand traps, water, boost pads and sliding blockers. Drag back, let fly, and sink it in as few strokes as you can. Play alone or pass the device around: stroke play for up to four.",
     "tags": [
       "arcade",
-      "classic"
+      "classic",
+      "2-player"
     ],
     "accent": "#7fd4ff",
     "controls": "Drag / arrows + Space / gamepad",

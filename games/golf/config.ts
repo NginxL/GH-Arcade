@@ -56,3 +56,6 @@ export const AIM_TURN = 2.2;
 export const AIM_FINE = 0.45;
 /** Seconds for a held charge to go from no power to full; it then falls back and rises again. */
 export const CHARGE_SECONDS = 1.1;
+
+/** The most players in a hot-seat round, taking turns on one device. */
+export const MAX_PLAYERS = 4;

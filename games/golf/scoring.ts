@@ -1,4 +1,4 @@
-import { HOLE_POINTS, MAX_STROKES, WATER_PENALTY } from './config';
+import { HOLE_POINTS, MAX_PLAYERS, MAX_STROKES, WATER_PENALTY } from './config';
 
 /**
  * Strokes, par and the round's score. No Phaser here.
@@ -78,15 +78,55 @@ export function summarize(strokes: readonly number[], pars: readonly number[]): 
 
 /**
  * The scorecard as three lines of fixed-width columns (hole numbers, par, strokes) with totals at
- * the end. Holes not yet played show a dash.
+ * the end. Holes not yet played show a dash. `label` names the strokes line, in up to four characters.
  */
-export function scorecardLines(strokes: readonly number[], pars: readonly number[]): [string, string, string] {
+export function scorecardLines(strokes: readonly number[], pars: readonly number[], label = 'YOU'): [string, string, string] {
   const col = (v: string | number) => String(v).padStart(3);
   const played = summarize(strokes, pars);
   const parTotal = pars.reduce((a, b) => a + b, 0);
   return [
     `HOLE${pars.map((_, i) => col(i + 1)).join('')}  TOT`,
     `PAR ${pars.map(col).join('')}${String(parTotal).padStart(5)}`,
-    `YOU ${pars.map((_, i) => col(strokes[i] ?? '-')).join('')}${String(strokes.length ? played.total : '-').padStart(5)}`,
+    `${label.padEnd(4)}${pars.map((_, i) => col(strokes[i] ?? '-')).join('')}${String(strokes.length ? played.total : '-').padStart(5)}`,
   ];
+}
+
+// ---------------------------------------------------------------- hot seat (2 to 4 players)
+
+/** How many players a scene was started with: 1 unless the data names a whole number from 1 to MAX_PLAYERS. */
+export function parsePlayers(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_PLAYERS ? value : 1;
+}
+
+/** The short name of a player on the HUD and the card: P1 for player index 0. */
+export function playerLabel(player: number): string {
+  return `P${player + 1}`;
+}
+
+/**
+ * Who tees off in which order on the next hole, as player indexes: the fewest strokes so far goes
+ * first (the honor), and players level on strokes go in player order. `cards[p]` holds player p's
+ * strokes on the holes played, so the first hole runs P1, P2, P3...
+ */
+export function teeOrder(cards: readonly (readonly number[])[]): number[] {
+  const totals = cards.map((card) => card.reduce((a, b) => a + b, 0));
+  return totals.map((_, p) => p).sort((a, b) => totals[a] - totals[b] || a - b);
+}
+
+/**
+ * The players with the fewest strokes, as player indexes in player order. There is no tie-break:
+ * players who finish level share the round, so this has more than one entry for a tie.
+ */
+export function roundWinners(cards: readonly (readonly number[])[]): number[] {
+  const totals = cards.map((card) => card.reduce((a, b) => a + b, 0));
+  const best = Math.min(...totals);
+  return totals.flatMap((total, p) => (total === best ? [p] : []));
+}
+
+/** The headline of a finished round: "PLAYER 2 WINS!", "P1 & P3 TIE", or "ALL TIED" when nobody is ahead. */
+export function winnersTitle(winners: readonly number[], players: number): string {
+  if (winners.length === 1) return `PLAYER ${winners[0] + 1} WINS!`;
+  if (winners.length >= players) return 'ALL TIED';
+  const names = winners.map(playerLabel);
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]} TIE`;
 }

@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { HOLE_POINTS, MAX_STROKES } from './config';
+import { HOLE_POINTS, MAX_PLAYERS, MAX_STROKES } from './config';
 import { HOLES } from './holes';
-import { atCap, resultName, roundScore, scorecardLines, summarize, toPar, totalFromScore, withPenalty } from './scoring';
+import {
+  atCap,
+  parsePlayers,
+  playerLabel,
+  resultName,
+  roundScore,
+  roundWinners,
+  scorecardLines,
+  summarize,
+  teeOrder,
+  toPar,
+  totalFromScore,
+  winnersTitle,
+  withPenalty,
+} from './scoring';
 
 describe('strokes', () => {
   it('a water penalty adds a stroke, but never past the cap', () => {
@@ -73,5 +87,56 @@ describe('summary and scorecard', () => {
     expect(lines[2].trim().endsWith(' 6')).toBe(true);
     expect(lines[1].trim().endsWith(String(pars.reduce((a, b) => a + b, 0)))).toBe(true);
     expect(scorecardLines([], pars)[2].trim().endsWith('-')).toBe(true);
+  });
+});
+
+describe('hot seat', () => {
+  const pars = HOLES.map((h) => h.par);
+
+  it('reads the player count from the scene data, and falls back to one', () => {
+    expect(parsePlayers(1)).toBe(1);
+    expect(parsePlayers(MAX_PLAYERS)).toBe(MAX_PLAYERS);
+    for (const bad of [undefined, null, '2', 0, -1, 2.5, MAX_PLAYERS + 1, NaN]) expect(parsePlayers(bad)).toBe(1);
+  });
+
+  it('tees off in player order on the first hole', () => {
+    expect(teeOrder([[]])).toEqual([0]);
+    expect(teeOrder([[], [], [], []])).toEqual([0, 1, 2, 3]);
+  });
+
+  it('gives the honor to the fewest strokes so far, and keeps player order between level players', () => {
+    expect(teeOrder([[4], [2], [3]])).toEqual([1, 2, 0]);
+    expect(teeOrder([[3, 3], [2, 2], [4, 2], [1, 3]])).toEqual([1, 3, 0, 2]);
+    // The whole round so far counts, not just the last hole.
+    expect(teeOrder([[2, 5], [4, 2]])).toEqual([1, 0]);
+  });
+
+  it('summarizes each player on their own card', () => {
+    const cards = [[2, 3, 3], [1, 4, 2]];
+    const summaries = cards.map((card) => summarize(card, pars.slice(0, 3)));
+    expect(summaries.map((s) => s.total)).toEqual([8, 7]);
+    expect(summaries.map((s) => s.aces)).toEqual([0, 1]);
+    expect(summaries[1].diff - summaries[0].diff).toBe(-1);
+  });
+
+  it('labels a card row per player, in the same columns as the solo card', () => {
+    const [holes, , you] = scorecardLines([2, 4], pars);
+    const row = scorecardLines([2, 4], pars, playerLabel(1))[2];
+    expect(row.startsWith('P2    2  4  -')).toBe(true);
+    expect(row.length).toBe(holes.length);
+    expect(row.slice(4)).toBe(you.slice(4));
+  });
+
+  it('the fewest strokes wins the round', () => {
+    expect(roundWinners([[3, 3], [2, 3], [4, 4]])).toEqual([1]);
+    expect(winnersTitle([1], 3)).toBe('PLAYER 2 WINS!');
+  });
+
+  it('players level on strokes share the round', () => {
+    expect(roundWinners([[3, 2], [2, 3], [4, 4]])).toEqual([0, 1]);
+    expect(winnersTitle([0, 1], 3)).toBe('P1 & P2 TIE');
+    expect(winnersTitle([0, 2, 3], 4)).toBe('P1, P3 & P4 TIE');
+    expect(roundWinners([[3], [3]])).toEqual([0, 1]);
+    expect(winnersTitle([0, 1], 2)).toBe('ALL TIED');
   });
 });

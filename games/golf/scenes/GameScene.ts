@@ -19,14 +19,28 @@ import {
 } from '../config';
 import { BOOST_DIRS, type Hole, HOLES, isSolidTile, parseHole, type Point, tileOf } from '../holes';
 import { type Ball, chargePower, dragShot, moverRect, type Rect, shotVelocity, step } from '../physics';
-import { atCap, resultName, roundScore, scorecardLines, summarize, toPar, withPenalty } from '../scoring';
+import {
+  atCap,
+  parsePlayers,
+  playerLabel,
+  resultName,
+  roundScore,
+  roundWinners,
+  scorecardLines,
+  summarize,
+  teeOrder,
+  toPar,
+  winnersTitle,
+  withPenalty,
+} from '../scoring';
 import type { TROPHIES } from '../trophies';
 import { recordRound } from '../best';
 import { getHighScore, trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
+import { cssColor } from '../../../shared/palette';
 import { PauseController } from '../../../shared/pause';
-import { endRun, SCENE } from '../../../shared/scenes';
+import { endRun, SCENE, showMatchResult } from '../../../shared/scenes';
 import { keyLabel } from '../../../shared/settings';
 import { noise, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
@@ -53,6 +67,8 @@ const TRAIL = 14;
 const DISC_R = 16;
 /** The power meter in the HUD. */
 const METER = { x: WIDTH - 196, y: 15, w: 176, h: 14 };
+/** The ball, HUD and card color of each player in a hot-seat round. A solo round keeps its white ball. */
+const PLAYER_COLORS = [NEON.cyan, NEON.pink, NEON.yellow, NEON.green];
 
 /**
  * aim: the ball is still and the player lines up a shot. roll: a shot is under way. sinking and
@@ -63,8 +79,13 @@ type State = 'aim' | 'roll' | 'sinking' | 'splash' | 'card' | 'done';
 export class GameScene extends Phaser.Scene {
   private holeIndex = 0;
   private hole!: Hole;
-  /** Strokes on each finished hole. */
-  private card: number[] = [];
+  /** How many players share the round: 1 is the solo game, 2 to 4 take turns on each hole. */
+  private players = 1;
+  /** Each player's strokes on their finished holes. */
+  private cards: number[][] = [[]];
+  /** The players in this hole's tee order, and how far through it the hole is. */
+  private order: number[] = [0];
+  private turn = 0;
   /** Strokes so far on this hole, penalties included. */
   private strokes = 0;
   private state: State = 'aim';
@@ -113,10 +134,23 @@ export class GameScene extends Phaser.Scene {
     super(SCENE.game);
   }
 
-  init(): void {
+  /** The player whose turn it is, as an index into `cards`. */
+  private get player(): number {
+    return this.order[this.turn];
+  }
+
+  /** The card of the player whose turn it is. */
+  private get card(): number[] {
+    return this.cards[this.player];
+  }
+
+  init(data?: { players?: number }): void {
     // Scenes are reused between runs, so the run's state starts over here.
     this.holeIndex = 0;
-    this.card = [];
+    this.players = parsePlayers(data?.players);
+    this.cards = Array.from({ length: this.players }, () => []);
+    this.order = [0];
+    this.turn = 0;
     this.state = 'aim';
     this.cardLayer = null;
     this.cardPrompt = null;
@@ -159,6 +193,13 @@ export class GameScene extends Phaser.Scene {
   private startHole(index: number): void {
     this.holeIndex = index;
     this.hole = parseHole(HOLES[index]);
+    this.order = teeOrder(this.cards);
+    this.turn = 0;
+    this.teeOff();
+  }
+
+  /** Puts the ball on the tee for the player whose turn it is. Each player gets the hole from its start. */
+  private teeOff(): void {
     this.strokes = 0;
     this.simTime = 0;
     // With the hole's clock, or the last hole's bounce would mute this one's until the clock caught up.
@@ -177,7 +218,9 @@ export class GameScene extends Phaser.Scene {
     this.state = 'aim';
     this.drawCourse();
     this.updateHud();
-    showBanner(this, `HOLE ${index + 1}   PAR ${this.hole.par}`, NEON.green, HEIGHT / 2);
+    const banner = `HOLE ${this.holeIndex + 1}   PAR ${this.hole.par}`;
+    if (this.players === 1) showBanner(this, banner, NEON.green, HEIGHT / 2);
+    else showBanner(this, `${playerLabel(this.player)}   ${banner}`, PLAYER_COLORS[this.player], HEIGHT / 2);
   }
 
   private placeBall(at: Point): void {
@@ -388,22 +431,34 @@ export class GameScene extends Phaser.Scene {
     const notes = strokes === 1 ? [523, 659, 784, 1047, 1319] : diff < 0 ? [523, 659, 784, 1047] : [523, 659, 784];
     notes.forEach((f, i) => this.time.delayedCall(200 + i * 90, () => tone({ freq: f, duration: 0.12, type: 'triangle', volume: 0.08 })));
     floatText(this, cx, cy - 28, name, color, 14);
-    if (strokes === 1) unlock('golf.ace');
+    if (strokes === 1 && this.players === 1) unlock('golf.ace');
     this.finishHole(strokes, name);
   }
 
-  /** Writes the hole on the card, checks the round's trophies, and shows the card shortly after. */
+  /**
+   * Writes the hole on the card and checks the round's trophies, which are for solo rounds. Shortly
+   * after, the next player tees off, or the card is shown once everyone has played the hole.
+   */
   private finishHole(strokes: number, name: string): void {
     this.card.push(strokes);
     this.strokes = strokes;
-    const summary = summarize(this.card, PARS);
-    reach('golf.birdies', summary.birdies);
-    if (this.card.length === HOLES.length) {
-      if (summary.diff < 0) unlock('golf.under');
-      if (summary.clean) unlock('golf.clean');
+    if (this.players === 1) {
+      const summary = summarize(this.card, PARS);
+      reach('golf.birdies', summary.birdies);
+      if (this.card.length === HOLES.length) {
+        if (summary.diff < 0) unlock('golf.under');
+        if (summary.clean) unlock('golf.clean');
+      }
     }
     this.updateHud();
-    this.time.delayedCall(1200, () => this.showCard(name));
+    this.time.delayedCall(1200, () => {
+      if (this.turn + 1 < this.order.length) {
+        this.turn++;
+        this.teeOff();
+      } else {
+        this.showCard(name);
+      }
+    });
   }
 
   // ---------------------------------------------------------------- scorecard
@@ -415,14 +470,21 @@ export class GameScene extends Phaser.Scene {
     const summary = summarize(this.card, PARS);
     const layer = this.add.container(0, 0).setDepth(40);
     layer.add(this.add.rectangle(0, 0, WIDTH, HEIGHT, NEON.bg, 0.88).setOrigin(0));
-    layer.add(neonText(this, WIDTH / 2, 140, last ? 'ROUND COMPLETE' : `HOLE ${this.holeIndex + 1}  ${name}`, 22, last ? NEON.yellow : NEON.green));
+    // A result name belongs to one player, so a shared card is headed by the hole alone.
+    const heading = this.players === 1 ? `HOLE ${this.holeIndex + 1}  ${name}` : `HOLE ${this.holeIndex + 1}  PAR ${this.hole.par}`;
+    layer.add(neonText(this, WIDTH / 2, 140, last ? 'ROUND COMPLETE' : heading, 22, last ? NEON.yellow : NEON.green));
     const [holes, par, you] = scorecardLines(this.card, PARS);
     const row = (y: number, text: string, color: string) =>
       layer.add(hudText(this, WIDTH / 2, y, text, 14).setOrigin(0.5).setColor(color));
     row(230, holes, '#8a8ab8');
     row(264, par, '#8a8ab8');
-    row(298, you, '#e8e8ff');
-    layer.add(neonText(this, WIDTH / 2, 360, `TOTAL ${summary.total}   ${toPar(summary.diff)}`, 18, summary.diff <= 0 ? NEON.cyan : NEON.pink));
+    if (this.players === 1) {
+      row(298, you, '#e8e8ff');
+      layer.add(neonText(this, WIDTH / 2, 360, `TOTAL ${summary.total}   ${toPar(summary.diff)}`, 18, summary.diff <= 0 ? NEON.cyan : NEON.pink));
+    } else {
+      // One row per player, in player order, each in that player's color.
+      this.cards.forEach((card, p) => row(298 + p * 34, scorecardLines(card, PARS, playerLabel(p))[2], cssColor(PLAYER_COLORS[p])));
+    }
     const next = last ? 'FINISH' : 'NEXT HOLE';
     this.cardPrompt = blinkingPrompt(this, WIDTH / 2, 450, isTouchDevice() ? `TAP FOR ${next}` : `CLICK OR PRESS ${keyLabel('action', true)} FOR ${next}`, 14);
     layer.add(this.cardPrompt);
@@ -442,6 +504,18 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.state = 'done';
+    if (this.players > 1) {
+      // A shared round has no arcade score: it counts as a play and leaves the solo best round alone.
+      const winners = roundWinners(this.cards);
+      showMatchResult(this, this.controls, {
+        gameId: GAME_ID,
+        title: winnersTitle(winners, this.players),
+        color: winners.length === 1 ? PLAYER_COLORS[winners[0]] : NEON.white,
+        tally: this.cards.map((card) => summarize(card, PARS).total).join(' - '),
+        rematchData: { players: this.players },
+      });
+      return;
+    }
     const summary = summarize(this.card, PARS);
     // Before endRun, which may raise the arcade score that older saves read their best round from.
     recordRound(summary.total, getHighScore(GAME_ID));
@@ -458,7 +532,8 @@ export class GameScene extends Phaser.Scene {
     const done = summarize(this.card, PARS);
     this.holeText.setText(`HOLE ${this.holeIndex + 1}/${HOLES.length}  PAR ${this.hole.par}`);
     this.nameText.setText(this.hole.name);
-    this.strokeText.setText(`STROKES ${this.strokes}`);
+    if (this.players === 1) this.strokeText.setText(`STROKES ${this.strokes}`);
+    else this.strokeText.setText(`${playerLabel(this.player)}  STROKES ${this.strokes}`).setColor(cssColor(PLAYER_COLORS[this.player]));
     this.roundText.setText(this.card.length ? `ROUND ${toPar(done.diff)}` : 'ROUND E');
   }
 
@@ -548,6 +623,9 @@ export class GameScene extends Phaser.Scene {
 
     const bx = GRID_X + this.ball.x;
     const by = GRID_Y + this.ball.y;
+    const solo = this.players === 1;
+    const ballColor = solo ? NEON.white : PLAYER_COLORS[this.player];
+    const trailColor = solo ? NEON.cyan : ballColor;
     this.discs.begin();
     if (this.ballVisible) {
       // The trail: recent positions, oldest faintest and smallest.
@@ -558,7 +636,7 @@ export class GameScene extends Phaser.Scene {
       for (let i = 0; i < this.trailLength; i++) {
         const k = (this.trailHead - this.trailLength + i + TRAIL) % TRAIL;
         const f = (i + 1) / this.trailLength;
-        this.disc(this.trail[k * 2], this.trail[k * 2 + 1], BALL_RADIUS * (0.3 + 0.6 * f), NEON.cyan, f * 0.35);
+        this.disc(this.trail[k * 2], this.trail[k * 2 + 1], BALL_RADIUS * (0.3 + 0.6 * f), trailColor, f * 0.35);
       }
     }
 
@@ -579,7 +657,7 @@ export class GameScene extends Phaser.Scene {
     if (this.ballVisible) {
       const scale = 1 - this.sink.t * 0.6;
       this.disc(bx, by, (BALL_RADIUS + 6) * scale, NEON.white, 0.18 * scale);
-      this.disc(bx, by, BALL_RADIUS * scale, NEON.white, 1);
+      this.disc(bx, by, BALL_RADIUS * scale, ballColor, 1);
     }
     this.discs.end();
 

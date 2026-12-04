@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_ID, HEIGHT, WIDTH } from '../config';
+import { GAME_ID, HEIGHT, MAX_PLAYERS, WIDTH } from '../config';
 import { bestRoundText } from '../best';
 import { getHighScore } from '../../../shared/achievements';
 import { buildMenu, SCENE } from '../../../shared/scenes';
@@ -21,7 +21,9 @@ export class MenuScene extends Phaser.Scene {
       gameId: GAME_ID,
       title: ['NEON', 'GOLF'],
       colors: [NEON.green, NEON.pink],
-      help: `Aim and power: drag back from the ball and let go / ${helpKeys(['left', 'right'], 'arrows')} + hold ${helpKeys('action', 'Space')} / stick + A\n9 holes, fewest strokes wins    Pause: ${helpKeys('pause', 'P')} / Start`,
+      help: `Aim and power: drag back from the ball and let go / ${helpKeys(['left', 'right'], 'arrows')} + hold ${helpKeys('action', 'Space')} / stick + A\n9 holes, fewest strokes wins   2 to 4 players take turns on one device   Pause: ${helpKeys('pause', 'P')} / Start`,
+      // Solo first, so it stays the choice the menu opens on.
+      modes: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ label: i === 0 ? '1 PLAYER' : `${i + 1} PLAYERS`, data: { players: i + 1 } })),
     });
     const best = bestRoundText(getHighScore(GAME_ID));
     if (best) neonText(this, WIDTH / 2, 350, `BEST ROUND ${best}`, 12, NEON.green);
