@@ -241,5 +241,18 @@
     "accent": "#ffe45e",
     "controls": "Mouse / tap / ← → + Space / gamepad",
     "thumbnail": "thumbs/four.jpg"
+  },
+  {
+    "slug": "echo",
+    "title": "Neon Echo",
+    "description": "Watch four glowing pads play a pattern, then play it back before the ring runs out. It grows and speeds up every round, with a bonus for a brisk, flawless repeat.",
+    "tags": [
+      "memory",
+      "casual",
+      "daily"
+    ],
+    "accent": "#ff5ecb",
+    "controls": "Arrows / WASD / d-pad, or tap a pad",
+    "thumbnail": "thumbs/echo.jpg"
   }
 ]

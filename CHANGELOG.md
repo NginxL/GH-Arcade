@@ -8,6 +8,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 
 - **Neon Circuit:** a wire-rotation puzzle. Turn the tiles until power from the source reaches the whole board; boards grow from 5x5 to 12x9 against a clock that gains time with each solve. Has a Daily mode.
 - **Neon Four:** the classic four-in-a-row board game. Drop discs into a 7 by 6 grid against the CPU at three strengths, where each win scores more the fewer discs it took and the run lasts until the CPU beats you, or play a friend on one device, first to 3 games.
+- **Neon Echo:** a sequence memory game. Four pads in a diamond, each with its own color, note and shape, play a growing pattern to repeat before the timing ring drains. Classic (3 lives), Blitz (a new pattern every round, 1 life, double points) and a Daily pattern.
 
 ## 2026-11-18
 
