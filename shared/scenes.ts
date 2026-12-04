@@ -8,6 +8,7 @@ import { tone } from './sfx';
 import { keyLabel } from './settings';
 import { requestPersistence } from './storage';
 import { canShare, resultText, shareResult } from './share';
+import { openSharePanel } from './share-panel';
 import { showToast } from './toast';
 import { isTouchDevice } from './touch';
 import { blinkingPrompt, fadeToScene, NEON, neonText, onStart } from './ui';
@@ -278,18 +279,39 @@ export class ArcadeGameOverScene extends Phaser.Scene {
         fadeToScene(this, key, payload);
       };
       // Sharing stays on this screen, so the player can still pick where to go next.
+      let sharing = false;
       const share = async () => {
-        if (chosen) return;
+        if (chosen || sharing) return;
+        sharing = true;
         // The page is titled "<game> · GH Arcade" (build/game-pages.ts).
         const text = resultText({ title: document.title.split(' · ')[0], score: data.score, daily: data.daily });
         // A daily result links to its day, so whoever opens it gets the same board even after midnight UTC.
         const page = window.location.origin + window.location.pathname;
-        const outcome = await shareResult(text, data.daily ? page + modeQuery(DAILY_MODE_LABEL, data.daily) : page);
+        const url = data.daily ? page + modeQuery(DAILY_MODE_LABEL, data.daily) : page;
+        const outcome = await shareResult(text, url);
         if (outcome === 'copied') showToast('Copied', 'Paste your result anywhere');
-        else if (outcome === 'failed') showToast("Couldn't share", 'Pick SHARE with a key, click or tap');
+        if (outcome !== 'failed' || chosen) {
+          sharing = false;
+          return;
+        }
+        // The browser refused (it does for a gamepad press): show the result to copy by hand. The
+        // options wait under the panel until B, Esc or CLOSE hands them back.
+        menu.setEnabled(false);
+        let leaving = false;
+        const panel = openSharePanel(text, url, () => {
+          sharing = false;
+          this.events.off(Phaser.Scenes.Events.SHUTDOWN, onShutdown);
+          if (!leaving) menu.setEnabled(true);
+        });
+        // The panel is not part of the scene, so it has to be taken down with it.
+        const onShutdown = () => {
+          leaving = true;
+          panel.close();
+        };
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, onShutdown);
       };
       const shareable = canShare();
-      new OptionMenu(this, new ArcadeControls(this), {
+      const menu = new OptionMenu(this, new ArcadeControls(this), {
         x: width / 2,
         y: 450,
         // Four options need to sit closer together to fit the screen.

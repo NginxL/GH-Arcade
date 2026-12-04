@@ -32,6 +32,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Hub: the Trophies count and the cards update when progress changes in a game you return from or in another tab.
 - Restoring or merging a backup refuses a file far too large to be one, instead of freezing the page while reading it.
 - Neon Runner: on touch, a quick swipe down slides at once instead of starting with a hop.
+- Choosing SHARE with a gamepad no longer ends in an error. When the browser will not share or copy, a small panel shows your result and link with a Copy button; B or Esc returns to the options.
 
 ## 2026-12-03
 

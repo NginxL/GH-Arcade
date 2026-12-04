@@ -21,12 +21,18 @@ export function canShare(): boolean {
   return typeof navigator !== 'undefined' && (typeof navigator.share === 'function' || typeof navigator.clipboard?.writeText === 'function');
 }
 
+/** What goes on the clipboard, and in the share panel: the result line with its link under it. */
+export function shareBody(text: string, url: string): string {
+  return `${text}\n${url}`;
+}
+
 export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
 
 /**
  * Offers `text` and `url` to the browser's share sheet, or copies them to the clipboard where there
  * is none (or it refuses). Browsers only allow either shortly after a key press, click or tap, so
- * call this from the player's own action; a gamepad press does not count and ends in 'failed'.
+ * call this from the player's own action; a gamepad press does not count and ends in 'failed', which
+ * the caller answers with the share panel (shared/share-panel.ts).
  */
 export async function shareResult(text: string, url: string): Promise<ShareOutcome> {
   if (typeof navigator === 'undefined') return 'failed';
@@ -41,7 +47,7 @@ export async function shareResult(text: string, url: string): Promise<ShareOutco
     }
   }
   try {
-    await navigator.clipboard.writeText(`${text}\n${url}`);
+    await navigator.clipboard.writeText(shareBody(text, url));
     return 'copied';
   } catch {
     return 'failed';

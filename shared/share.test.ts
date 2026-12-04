@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canShare, resultText, shareResult } from './share';
+import { canShare, resultText, shareBody, shareResult } from './share';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -12,6 +12,12 @@ describe('resultText', () => {
 
   it('adds the date for a daily run', () => {
     expect(resultText({ title: 'Neon Stack', score: 48200, daily: '2026-11-13' })).toBe(`Neon Stack daily 2026-11-13: ${(48200).toLocaleString()}`);
+  });
+});
+
+describe('shareBody', () => {
+  it('puts the link on its own line under the result', () => {
+    expect(shareBody('Neon Hop: 10', 'https://example.test/hop/')).toBe('Neon Hop: 10\nhttps://example.test/hop/');
   });
 });
 

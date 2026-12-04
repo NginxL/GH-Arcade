@@ -1,0 +1,70 @@
+/* The share panel (shared/share-panel.ts): a result to copy by hand when the browser would not share it. */
+.share-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(5 5 13 / 0.75);
+}
+
+.share-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, 100%);
+  padding: 18px;
+  border: 1px solid #00f0ff;
+  border-radius: 14px;
+  background: rgb(5 5 13 / 0.96);
+  box-shadow: 0 0 28px -8px #00f0ff;
+  color: #e8e8ff;
+  font-size: 14px;
+  text-align: center;
+}
+
+.share-panel strong {
+  color: #00f0ff;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* The page turns text selection off for the game; this text is there to be selected. */
+.share-panel-text {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #8a8ab8;
+  border-radius: 8px;
+  background: #0c0c1c;
+  color: #e8e8ff;
+  font: 14px ui-monospace, monospace;
+  resize: none;
+  touch-action: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.share-panel-text:focus-visible {
+  border-color: #00f0ff;
+  outline: none;
+}
+
+.share-panel-status {
+  margin: 0;
+  color: #b8b8dc;
+  font-size: 13px;
+}
+
+.share-panel-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.share-panel .game-button {
+  min-width: 96px;
+  padding: 8px 16px;
+  opacity: 1;
+}
