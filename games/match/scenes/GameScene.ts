@@ -41,7 +41,7 @@ import {
 } from '../rules';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
-import { frameMs } from '../../../shared/frame';
+import { clockMs, frameMs } from '../../../shared/frame';
 import { type Dir, DIR_STEP, DIRS, HoldRepeat } from '../../../shared/hold-repeat';
 import { PauseController } from '../../../shared/pause';
 import { createRng, dailyOutcome, type DailyRun, dailyRunFrom, getDailyBest, type Rng } from '../../../shared/rng';
@@ -312,7 +312,8 @@ export class GameScene extends Phaser.Scene {
     if (this.phase === 'over') return;
 
     if (this.mode === 'timed') {
-      this.timeLeft = Math.max(0, this.timeLeft - delta / 1000);
+      // The countdown keeps real time on a slow frame (see clockMs).
+      this.timeLeft = Math.max(0, this.timeLeft - clockMs(rawDelta) / 1000);
       this.updateClock();
     }
     if (this.outOfTurns()) {

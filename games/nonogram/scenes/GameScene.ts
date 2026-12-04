@@ -22,7 +22,7 @@ import { beginStroke, cellsBetween, lockToAxis, type Stroke, strokeResult, type 
 import { formatTime, saveSolveTime, winScore } from '../scoring';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
-import { frameMs } from '../../../shared/frame';
+import { clockMs, frameMs } from '../../../shared/frame';
 import { type Dir, DIR_STEP, DIRS, HoldRepeat } from '../../../shared/hold-repeat';
 import { PauseController } from '../../../shared/pause';
 import { createRng, dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
@@ -354,7 +354,8 @@ export class GameScene extends Phaser.Scene {
     if (this.finished) return;
     const dt = frameMs(deltaMs);
     if (this.started) {
-      this.elapsedMs += dt;
+      // The score clock keeps real time on a slow frame (see clockMs).
+      this.elapsedMs += clockMs(deltaMs);
       if (Math.floor(this.elapsedMs / 1000) !== this.shownSecond) this.updateHud();
     }
     this.handleKeys(dt);

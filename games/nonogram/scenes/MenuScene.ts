@@ -20,7 +20,7 @@ export class MenuScene extends Phaser.Scene {
       gameId: GAME_ID,
       title: ['NEON', 'NONOGRAM'],
       colors: [NEON.cyan, NEON.pink],
-      help: `The numbers give the runs of filled cells in each row and column, in order. Fill the picture.\nMouse: left drag fill, right drag X    Touch: drag to paint, TOOL switches between fill and X\n${helpKeys(['left', 'right', 'up', 'down'], 'Arrows')} move    ${helpKeys('action', 'Space')} fill    ${helpKeys('alt', 'X')} / F mark X    T tool    Pad: A / B, X tool    Pause: ${helpKeys('pause', 'P')} / Start`,
+      help: `The numbers give the runs of filled cells in each row and column, in order. Fill the picture. The clock starts with your first cell.\nMouse: left drag fill, right drag X    Touch: drag to paint, TOOL switches between fill and X\n${helpKeys(['left', 'right', 'up', 'down'], 'Arrows')} move    ${helpKeys('action', 'Space')} fill    ${helpKeys('alt', 'X')} / F mark X    T tool    Pad: A / B, X tool    Pause: ${helpKeys('pause', 'P')} / Start`,
       // The daily puzzle is the same for everyone on a given (UTC) date; "?mode=daily" opens on it.
       modes: [
         ...DIFFICULTY_ORDER.map((id) => ({ label: DIFFICULTIES[id].label, data: { difficulty: id } })),

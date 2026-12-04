@@ -4,6 +4,11 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 
 ## 2026-12-04
 
+### Changed
+
+- The clocks in Neon Mines, Neon Nonogram and Neon Match's Timed mode keep real time on a slow device. Before, they ran slow whenever the frame rate dropped below 20 frames a second.
+- Neon Nonogram's help says the clock starts with your first cell.
+
 ### Fixed
 
 - Neon Stack: tapping soft drop no longer plunges the piece many rows. Before, the first frame of a soft drop spent the gravity time saved up since the last row, which at low levels could carry the piece to the floor.

@@ -42,7 +42,7 @@ import { EXTRA_CONTROLS } from '../controls';
 import { formatTime, lossScore, saveClearTime, winScore } from '../scoring';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
-import { frameMs } from '../../../shared/frame';
+import { clockMs, frameMs } from '../../../shared/frame';
 import { type Dir, DIR_STEP, DIRS, HoldRepeat } from '../../../shared/hold-repeat';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
@@ -362,7 +362,8 @@ export class GameScene extends Phaser.Scene {
     const dt = frameMs(deltaMs);
     this.clock += dt;
     if (this.started && !this.finished) {
-      this.elapsedMs += dt;
+      // The score clock keeps real time on a slow frame (see clockMs).
+      this.elapsedMs += clockMs(deltaMs);
       if (Math.floor(this.elapsedMs / 1000) !== this.shownSecond) this.updateHud();
     }
     if (!this.finished) this.handleKeys(dt);

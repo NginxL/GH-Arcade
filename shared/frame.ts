@@ -19,3 +19,16 @@ export function frameMs(deltaMs: number, maxMs: number = MAX_FRAME_MS): number {
 export function frameSeconds(deltaMs: number, maxMs: number = MAX_FRAME_MS): number {
   return frameMs(deltaMs, maxMs) / 1000;
 }
+
+/** The longest frame a scored clock counts, in milliseconds: enough to absorb a wake from sleep, no more. */
+export const MAX_CLOCK_MS = 1000;
+
+/**
+ * A frame's length for a clock that is part of the score (a best time, a countdown), in milliseconds.
+ * Movement uses `frameMs`, whose 50 ms cap makes the game run slow on a struggling device; a clock
+ * capped like that would run slow too and hand out better times the worse the device. This one
+ * follows real time up to a second per frame.
+ */
+export function clockMs(deltaMs: number): number {
+  return frameMs(deltaMs, MAX_CLOCK_MS);
+}
