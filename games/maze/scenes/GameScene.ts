@@ -41,10 +41,11 @@ import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
+import { dailyOutcome, type DailyRun, dailyRunFrom, diceFor } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
 import { onSwipe } from '../../../shared/touch';
-import { burstEmitter, fadeInScene, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, showBanner } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, fadeInScene, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -86,6 +87,10 @@ export class GameScene extends Phaser.Scene {
   /** The maze of the level in play; the rules in maze.ts and chase.ts are handed it. */
   private layout: Layout = layoutFor(0);
   private extraLifeGiven = false;
+  /** The daily challenge being played, or null in a normal game. */
+  private daily: DailyRun | null = null;
+  /** Random choices by part: seeded in a daily challenge, Math.random otherwise. */
+  private dice = diceFor(null);
 
   /** Scene clock in ms that only runs while unpaused, so every timer below freezes with the pause menu. */
   private clock = 0;
@@ -113,7 +118,11 @@ export class GameScene extends Phaser.Scene {
     super(SCENE.game);
   }
 
-  init(): void {
+  init(data: { daily?: boolean } = {}): void {
+    // Daily: the chasers' random choices are seeded from the date, a sequence per chaser, so one
+    // chaser's turns never shift another's.
+    this.daily = dailyRunFrom(data, GAME_ID);
+    this.dice = diceFor(this.daily);
     this.score = 0;
     this.lives = START_LIVES;
     this.level = 1;
@@ -132,6 +141,8 @@ export class GameScene extends Phaser.Scene {
     this.add.text(GRID_X, 22, 'SCORE', HUD_LABEL_STYLE);
     this.scoreText = this.add.text(GRID_X, 38, '0', style);
     this.levelText = this.add.text(WIDTH / 2, 38, '', { ...style, fontSize: '12px' }).setOrigin(0.5, 0);
+    // Above the level: the daily challenge's label.
+    if (this.daily) dailyHudLabel(this, WIDTH / 2, 4, GAME_ID, this.daily, { align: 'center' });
 
     this.controls = new ArcadeControls(this);
     this.pause = new PauseController(this, this.controls, { canPause: () => this.phase !== 'over' });
@@ -335,7 +346,7 @@ export class GameScene extends Phaser.Scene {
         ch.y = Math.max(HOUSE_EXIT.y, ch.y - dist);
         if (ch.y === HOUSE_EXIT.y) {
           ch.state = 'active';
-          ch.dir = Math.random() < 0.5 ? 'left' : 'right';
+          ch.dir = this.dice(`exit:${ch.kind}`).chance(0.5) ? 'left' : 'right';
         }
         return;
       }
@@ -365,7 +376,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (ch.scared && ch.state === 'active') {
-      ch.dir = Phaser.Utils.Array.GetRandom(options);
+      ch.dir = this.dice(`scared:${ch.kind}`).pick(options);
       return;
     }
     const target = targetFor(ch, {
@@ -484,7 +495,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.setPhase('over');
-    endRun(this, { gameId: GAME_ID, score: this.score, detail: `REACHED LEVEL ${this.level}` }, 500);
+    endRun(this, { gameId: GAME_ID, score: this.score, detail: `REACHED LEVEL ${this.level}`, ...dailyOutcome(this.daily) }, 500);
   }
 
   private clearLevel(): void {

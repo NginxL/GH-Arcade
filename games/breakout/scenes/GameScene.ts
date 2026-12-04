@@ -21,13 +21,15 @@ import {
   WIDE_DURATION_MS,
   WIDTH,
 } from '../config';
+import { type PowerUpKind, rollDrops } from '../drops';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
+import { dailyOutcome, type DailyRun, dailyRunFrom, diceFor } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
-import { addGlow, burstEmitter, fadeInScene, fadeOutScene, floatText, HUD_STYLE, impact, neonText, PIXEL_FONT, reducedMotion, showBanner, sparkTexture } from '../../../shared/ui';
+import { addGlow, burstEmitter, dailyHudLabel, fadeInScene, fadeOutScene, floatText, HUD_STYLE, impact, neonText, PIXEL_FONT, reducedMotion, showBanner, sparkTexture } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -38,15 +40,18 @@ interface GameData {
   level: number;
   score: number;
   lives?: number;
+  /** Play today's daily challenge, where the power-ups and the multi-ball angles are seeded from the date. */
+  daily?: boolean;
+  /** The daily challenge already under way, handed from level to level so a run keeps its day past midnight UTC. */
+  run?: DailyRun | null;
 }
 
-type PowerUpKind = 'wide' | 'multi' | 'slow' | 'life';
-
-const POWERUPS: Record<PowerUpKind, { color: number; label: string; weight: number }> = {
-  wide: { color: COLORS.green, label: 'W', weight: 4 },
-  multi: { color: COLORS.purple, label: 'M', weight: 3 },
-  slow: { color: COLORS.yellow, label: 'S', weight: 3 },
-  life: { color: COLORS.pink, label: '+', weight: 1 },
+/** How each power-up looks; how likely each is lives with the drop rules in ../drops. */
+const POWERUPS: Record<PowerUpKind, { color: number; label: string }> = {
+  wide: { color: COLORS.green, label: 'W' },
+  multi: { color: COLORS.purple, label: 'M' },
+  slow: { color: COLORS.yellow, label: 'S' },
+  life: { color: COLORS.pink, label: '+' },
 };
 
 const KEYBOARD_PADDLE_SPEED = 720;
@@ -62,6 +67,10 @@ export class GameScene extends Phaser.Scene {
   private stuck = true;
   private levelDone = false;
   private targetX = WIDTH / 2;
+  /** The daily challenge being played, or null in a normal game. */
+  private daily: DailyRun | null = null;
+  /** Random choices by part: seeded in a daily challenge, Math.random otherwise. */
+  private dice = diceFor(null);
 
   private paddle!: Img;
   private balls!: Phaser.Physics.Arcade.Group;
@@ -96,6 +105,9 @@ export class GameScene extends Phaser.Scene {
     this.lifeIcons = [];
     this.wideTimer = undefined;
     this.slowTimer = undefined;
+    // Daily: the drops and multi-ball angles are seeded from the date, so everyone gets the same ones today.
+    this.daily = data.run ?? dailyRunFrom(data, GAME_ID);
+    this.dice = diceFor(this.daily);
   }
 
   private get ballSpeed(): number {
@@ -147,6 +159,8 @@ export class GameScene extends Phaser.Scene {
     const layout = LEVELS[this.level % LEVELS.length];
     const rowWidth = COLS * BRICK_W + (COLS - 1) * BRICK_GAP;
     const startX = (WIDTH - rowWidth) / 2 + BRICK_W / 2;
+    // What each brick holds is rolled here, a part per level, so it does not depend on the order they break in.
+    const drops = rollDrops(layout, this.dice(`powerups:${this.level}`).next, POWERUP_CHANCE);
 
     layout.forEach((row, r) => {
       [...row].forEach((cell, c) => {
@@ -156,7 +170,7 @@ export class GameScene extends Phaser.Scene {
         const y = BRICK_TOP + r * (BRICK_H + BRICK_GAP);
         const color = hp >= 3 ? COLORS.white : ROW_COLORS[r % ROW_COLORS.length];
         const brick = this.bricks.create(x, y, 'brick') as Img;
-        brick.setTint(color).setData({ hp, maxHp: hp, color });
+        brick.setTint(color).setData({ hp, maxHp: hp, color, drop: drops[r][c] });
         this.styleBrick(brick);
 
         // Pop in row by row for a bit of flair.
@@ -202,7 +216,7 @@ export class GameScene extends Phaser.Scene {
     ball.setData('trail', trail);
 
     if (!attached) {
-      const angle = Phaser.Math.FloatBetween(-MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE);
+      const angle = this.dice(`multi:${this.level}`).float(-MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE);
       ball.setVelocity(this.ballSpeed * Math.sin(angle), -this.ballSpeed * Math.cos(angle));
     }
     return ball;
@@ -215,6 +229,8 @@ export class GameScene extends Phaser.Scene {
     this.levelText = this.add.text(WIDTH - 20, 24, `LV ${this.level + 1}`, style).setOrigin(1, 0.5);
     this.hint = neonText(this, WIDTH / 2, PADDLE_Y - 70, 'CLICK OR SPACE TO LAUNCH', 12, COLORS.white).setAlpha(0.8);
     this.tweens.add({ targets: this.hint, alpha: 0.2, duration: 600, yoyo: true, repeat: -1 });
+    // Top left: the daily challenge's label.
+    if (this.daily) dailyHudLabel(this, 20, 16, GAME_ID, this.daily);
     this.updateHud();
     this.updateLives();
   }
@@ -224,7 +240,10 @@ export class GameScene extends Phaser.Scene {
     // auto-pause on blur come from the shared pause controller.
     this.controls = new ArcadeControls(this);
     // Restart always goes back to level 1, not the level in progress.
-    this.pause = new PauseController(this, this.controls, { canPause: () => !this.levelDone, restartData: { level: 0, score: 0 } });
+    this.pause = new PauseController(this, this.controls, {
+      canPause: () => !this.levelDone,
+      restartData: { level: 0, score: 0, daily: this.daily !== null },
+    });
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => (this.targetX = p.x));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
@@ -335,17 +354,14 @@ export class GameScene extends Phaser.Scene {
     impact(this, this.controls, 70, 0.004);
     tone({ freq: 520 + Math.min(this.combo, 12) * 60, duration: 0.09, volume: 0.07 });
 
-    if (Math.random() < POWERUP_CHANCE) this.spawnPowerUp(brick.x, brick.y);
+    const drop = brick.getData('drop') as PowerUpKind | null;
+    if (drop) this.spawnPowerUp(brick.x, brick.y, drop);
     brick.destroy();
 
     if (this.bricks.countActive() === 0) this.clearLevel();
   }
 
-  private spawnPowerUp(x: number, y: number): void {
-    const kinds = Object.keys(POWERUPS) as PowerUpKind[];
-    const total = kinds.reduce((sum, k) => sum + POWERUPS[k].weight, 0);
-    let roll = Math.random() * total;
-    const kind = kinds.find((k) => (roll -= POWERUPS[k].weight) < 0) ?? 'wide';
+  private spawnPowerUp(x: number, y: number, kind: PowerUpKind): void {
     const { color, label } = POWERUPS[kind];
 
     const pill = this.powerups.create(x, y, 'pill') as Img;
@@ -431,7 +447,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.lives <= 0) {
       this.levelDone = true;
-      endRun(this, { gameId: GAME_ID, score: this.score, detail: `REACHED LEVEL ${this.level + 1}` }, 700);
+      endRun(this, { gameId: GAME_ID, score: this.score, detail: `REACHED LEVEL ${this.level + 1}`, ...dailyOutcome(this.daily) }, 700);
       return;
     }
     this.stuck = true;
@@ -463,7 +479,7 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(1800, () => {
       fadeOutScene(this);
       this.cameras.main.once('camerafadeoutcomplete', () =>
-        this.scene.restart({ level: this.level + 1, score: this.score, lives: this.lives }),
+        this.scene.restart({ level: this.level + 1, score: this.score, lives: this.lives, run: this.daily }),
       );
     });
   }

@@ -5,7 +5,8 @@
     "description": "Smash glowing bricks, chase combos, and clear every level before your lives run out.",
     "tags": [
       "arcade",
-      "classic"
+      "classic",
+      "daily"
     ],
     "accent": "#00f0ff",
     "controls": "Mouse / touch / ← →",
@@ -109,7 +110,8 @@
     "description": "Clear the maze while four chasers with their own tactics close in. Grab a power cell and turn the hunt around.",
     "tags": [
       "classic",
-      "arcade"
+      "arcade",
+      "daily"
     ],
     "accent": "#ffe45e",
     "controls": "Arrows / swipe / d-pad",

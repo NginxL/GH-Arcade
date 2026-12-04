@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_ID, HEIGHT, ROW_COLORS, WIDTH } from '../config';
+import { DAILY_MODES } from '../../../shared/rng';
 import { buildMenu, SCENE } from '../../../shared/scenes';
 import { helpKeys } from '../../../shared/settings';
 import { reducedMotion } from '../../../shared/ui';
@@ -32,7 +33,8 @@ export class MenuScene extends Phaser.Scene {
       gameId: GAME_ID,
       title: ['NEON', 'BREAKOUT'],
       help: `Move: mouse / touch / ${helpKeys(['left', 'right'], '← →')} / stick    Launch: click / ${helpKeys('action', 'space')} / A\nPause: ${helpKeys('pause', 'P')} / Start    Mute: ${helpKeys('mute', 'M')}`,
-      startData: { level: 0, score: 0 },
+      // Daily: the same power-ups from the same bricks for everyone on a given (UTC) date, with its own best score.
+      modes: DAILY_MODES,
     });
   }
 }
