@@ -17,3 +17,12 @@ export const STEP_MS = 110;
 export const REPEAT_DELAY_MS = 200;
 /** The pause before the next level after a solve, in ms. */
 export const SOLVED_MS = 1400;
+
+/** A hint search gives up after looking at this many positions, */
+export const HINT_LIMIT = 150_000;
+/** or after this many ms of work. */
+export const HINT_MAX_MS = 3000;
+/** It works for this many ms of each frame, so the game stays responsive while it thinks. */
+export const HINT_SLICE_MS = 10;
+/** How long a hint arrow stays on its crate, in ms. */
+export const HINT_SHOW_MS = 2400;

@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { BOARD, GAME_ID, HEIGHT, MAX_CELL, REPEAT_DELAY_MS, SOLVED_MS, STEP_MS, WIDTH } from '../config';
+import { BOARD, GAME_ID, HEIGHT, HINT_LIMIT, HINT_MAX_MS, HINT_SHOW_MS, HINT_SLICE_MS, MAX_CELL, REPEAT_DELAY_MS, SOLVED_MS, STEP_MS, WIDTH } from '../config';
 import { EXTRA_CONTROLS } from '../controls';
 import { LEVELS } from '../levels';
 import { loadProgress, parCount, type Progress, recordSolve, saveProgress, solvedCount, totalScore } from '../progress';
-import { DIRS, type Dir, type Level, liveCells, type MoveResult, parseLevel, Puzzle } from '../rules';
+import { DIRS, type Dir, type Level, liveCells, type MoveResult, parseLevel, Puzzle, type State, VEC } from '../rules';
+import { beginSearch, type Hint, hintFrom, hintFromPath, type SearchRun } from '../solver';
 import type { TROPHIES } from '../trophies';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
@@ -66,6 +67,15 @@ export class GameScene extends Phaser.Scene {
   private readonly repeat = new HoldRepeat<Dir | 'undo'>([...DIRS, 'undo'], { delayMs: REPEAT_DELAY_MS, rateMs: STEP_MS });
   private readyAt = 0;
 
+  /** A hint search in progress: it is worked on a little every frame (see think). */
+  private thinking: { run: SearchRun; from: State; spentMs: number } | null = null;
+  /** The moves left of the last solution a hint found, kept while the player follows it. */
+  private plan: Dir[] | null = null;
+  /** True once a hint has been shown on this visit to the level, which holds back the par trophy. */
+  private hinted = false;
+  private hintArrow!: Phaser.GameObjects.Graphics;
+  private thinkingText!: Phaser.GameObjects.Text;
+
   constructor() {
     super(SCENE.game);
   }
@@ -78,6 +88,9 @@ export class GameScene extends Phaser.Scene {
     this.crates = [];
     this.buttons = [];
     this.busyUntil = 0;
+    this.thinking = null;
+    this.plan = null;
+    this.hinted = false;
   }
 
   create(): void {
@@ -105,8 +118,10 @@ export class GameScene extends Phaser.Scene {
       const undo = new VirtualButton(this, 70, HEIGHT - 52, 'UNDO', NEON.cyan, 34);
       const restart = new VirtualButton(this, 160, HEIGHT - 52, 'RESET', NEON.pink, 30);
       this.controls.addVirtual('undo', () => undo.isDown);
+      const hint = new VirtualButton(this, WIDTH - 70, HEIGHT - 52, 'HINT', NEON.yellow, 34);
       this.controls.addVirtual('restart', () => restart.isDown);
-      this.buttons = [undo, restart];
+      this.controls.addVirtual('hint', () => hint.isDown);
+      this.buttons = [undo, restart, hint];
     }
     onSwipe(this, (d) => d !== 'tap' && this.enqueue(d), {
       threshold: Math.max(20, this.cell * 0.6),
@@ -127,6 +142,7 @@ export class GameScene extends Phaser.Scene {
     if (this.pause.isPaused || now < this.readyAt) return;
     if (this.phase !== 'play') return;
     this.readInput(now, deltaMs);
+    this.think();
     if (now >= this.busyUntil && this.queue.length) {
       const next = this.queue.shift()!;
       if (next === 'undo') this.undo();
@@ -140,6 +156,7 @@ export class GameScene extends Phaser.Scene {
       this.restart();
       return;
     }
+    if (c.justPressed('hint')) this.askHint();
     // A repeat waits for the step before it to finish, so a held key walks at the animation's pace.
     const idle = now >= this.busyUntil && this.queue.length === 0;
     for (const key of this.repeat.update(deltaMs, (k) => c.justPressed(k), (k) => c.isDown(k), idle)) this.enqueue(key);
@@ -147,6 +164,8 @@ export class GameScene extends Phaser.Scene {
 
   private enqueue(key: Dir | 'undo'): void {
     if (this.phase !== 'play' || this.queue.length >= QUEUE_MAX) return;
+    // Moving on while a hint is still being worked out drops it: it would be for the wrong position.
+    this.stopThinking();
     this.queue.push(key);
   }
 
@@ -162,6 +181,10 @@ export class GameScene extends Phaser.Scene {
       this.bump(dir);
       return;
     }
+    this.hideHint();
+    // A step along the hinted solution keeps the rest of it, so the next hint needs no search.
+    if (this.plan?.[0] === dir) this.plan.shift();
+    else this.plan = null;
     this.animate(result);
     this.refreshHud();
     if (this.puzzle.solved) this.solve();
@@ -187,6 +210,8 @@ export class GameScene extends Phaser.Scene {
       tone({ freq: 160, duration: 0.05, type: 'square', volume: 0.03 });
       return;
     }
+    this.hideHint();
+    this.plan = null;
     const duration = STEP_MS * 0.8;
     this.busyUntil = this.time.now + duration;
     const after = this.puzzle.state;
@@ -202,6 +227,9 @@ export class GameScene extends Phaser.Scene {
   private restart(): void {
     if (this.puzzle.moves === 0) return;
     this.puzzle.restart();
+    this.stopThinking();
+    this.hideHint();
+    this.plan = null;
     this.queue = [];
     this.repeat.reset();
     this.tweens.killTweensOf([this.robot, ...this.crates.map((c) => c.box)]);
@@ -222,8 +250,96 @@ export class GameScene extends Phaser.Scene {
     tone({ freq: 90, duration: 0.05, type: 'square', volume: 0.03 });
   }
 
+  // ---------------------------------------------------------------- hints
+
+  /**
+   * HINT: shows the next push of a shortest solution from here, or says that there is none. The
+   * search can take a second or two on the big levels, so it runs a slice at a time (see think).
+   */
+  private askHint(): void {
+    if (this.phase !== 'play' || this.thinking) return;
+    this.queue = [];
+    this.repeat.reset();
+    const state = this.puzzle.state;
+    const known = this.plan ? hintFromPath(this.level, state, this.plan) : null;
+    if (known?.kind === 'push') {
+      this.showHint(known);
+      return;
+    }
+    this.thinking = { run: beginSearch(this.level, state, HINT_LIMIT), from: state, spentMs: 0 };
+    this.thinkingText.setVisible(true);
+    this.think();
+  }
+
+  /** Works on the hint search for a few milliseconds, and shows the hint once there is one. */
+  private think(): void {
+    const job = this.thinking;
+    if (!job) return;
+    const began = performance.now();
+    const found = job.run.run(() => performance.now() - began >= HINT_SLICE_MS);
+    job.spentMs += performance.now() - began;
+    if (!found && job.spentMs < HINT_MAX_MS) return;
+    this.stopThinking();
+    this.showHint(found ? hintFrom(this.level, job.from, found) : { kind: 'unknown' });
+  }
+
+  private stopThinking(): void {
+    this.thinking = null;
+    this.thinkingText.setVisible(false);
+  }
+
+  private showHint(hint: Hint): void {
+    if (hint.kind === 'none') {
+      this.plan = null;
+      tone({ freq: 140, toFreq: 70, duration: 0.22, type: 'sawtooth', volume: 0.05 });
+      showBanner(this, 'NO SOLUTION FROM HERE', NEON.pink, HEIGHT / 2);
+      return;
+    }
+    if (hint.kind !== 'push') {
+      this.plan = null;
+      tone({ freq: 160, duration: 0.05, type: 'square', volume: 0.03 });
+      showBanner(this, 'NO HINT FOUND', NEON.purple, HEIGHT / 2);
+      return;
+    }
+    this.plan = hint.path;
+    this.hinted = true;
+    this.drawHint(hint.crate, hint.dir);
+    tone({ freq: 660, toFreq: 990, duration: 0.09, type: 'triangle', volume: 0.05 });
+  }
+
+  /** An arrow on the crate to push, pointing the way it should go. It blinks, then fades by itself. */
+  private drawHint(crate: number, dir: Dir): void {
+    const g = this.hintArrow;
+    this.tweens.killTweensOf(g);
+    const s = this.cell;
+    const { x: dx, y: dy } = VEC[dir];
+    // The arrow runs from the middle of the crate to the middle of the cell it is pushed onto.
+    const tipX = dx * s * 0.95;
+    const tipY = dy * s * 0.95;
+    const baseX = dx * s * 0.55;
+    const baseY = dy * s * 0.55;
+    const half = s * 0.24;
+    g.clear().setPosition(this.cx(crate), this.cy(crate)).setAlpha(1).setVisible(true);
+    g.lineStyle(Math.max(8, s * 0.26), 0x05050d, 0.85).lineBetween(-dx * s * 0.2, -dy * s * 0.2, baseX, baseY);
+    g.lineStyle(Math.max(4, s * 0.12), NEON.yellow, 1).lineBetween(-dx * s * 0.2, -dy * s * 0.2, baseX, baseY);
+    g.fillStyle(NEON.yellow, 1).fillTriangle(tipX, tipY, baseX - dy * half, baseY + dx * half, baseX + dy * half, baseY - dx * half);
+    g.lineStyle(2, 0x05050d, 0.85).strokeTriangle(tipX, tipY, baseX - dy * half, baseY + dx * half, baseX + dy * half, baseY - dx * half);
+    if (reducedMotion()) {
+      this.tweens.add({ targets: g, alpha: 1, duration: HINT_SHOW_MS, onComplete: () => g.setVisible(false) });
+      return;
+    }
+    const blinks = 4;
+    this.tweens.add({ targets: g, alpha: 0.25, duration: HINT_SHOW_MS / (blinks * 2), yoyo: true, repeat: blinks - 1, ease: 'Sine.easeInOut', onComplete: () => g.setVisible(false) });
+  }
+
+  private hideHint(): void {
+    this.tweens.killTweensOf(this.hintArrow);
+    this.hintArrow.setVisible(false);
+  }
+
   private solve(): void {
     this.phase = 'solved';
+    this.stopThinking();
     this.queue = [];
     const def = LEVELS[this.index];
     const moves = this.puzzle.moves;
@@ -232,7 +348,8 @@ export class GameScene extends Phaser.Scene {
     if (improved) saveProgress(progress);
 
     unlock('crates.first');
-    if (moves <= def.par) unlock('crates.par');
+    // A solve that took a hint still counts and still sets a best, but par has to be found unaided.
+    if (moves <= def.par && !this.hinted) unlock('crates.par');
     reach('crates.half', solvedCount(progress));
     reach('crates.all', solvedCount(progress));
     // Every solve is a play with the score so far. The last level records it on the game-over screen instead (see next).
@@ -405,6 +522,7 @@ export class GameScene extends Phaser.Scene {
       return view;
     });
     this.robot = this.add.image(this.cx(this.level.start.player), this.cy(this.level.start.player), 'crates-robot').setTint(NEON.cyan).setScale(scale * 0.9);
+    this.hintArrow = this.add.graphics().setDepth(20).setVisible(false);
   }
 
   private makeHud(): void {
@@ -417,8 +535,9 @@ export class GameScene extends Phaser.Scene {
     this.pushesText = this.add.text(450, 36, '0', HUD_STYLE);
     this.add.text(WIDTH - 150, 20, `PAR ${def.par}`, HUD_LABEL_STYLE);
     this.bestText = this.add.text(WIDTH - 150, 36, '', HUD_STYLE);
-    const help = isTouchDevice() ? 'SWIPE TO MOVE' : `UNDO Z / BACKSPACE    RESTART R    PAUSE ${keyLabel('pause')}`;
+    const help = isTouchDevice() ? 'SWIPE TO MOVE' : `UNDO Z / BACKSPACE    HINT H    RESTART R    PAUSE ${keyLabel('pause')}`;
     this.add.text(WIDTH / 2, HEIGHT - 30, help, HUD_LABEL_STYLE).setOrigin(0.5);
+    this.thinkingText = this.add.text(WIDTH / 2, BOARD.y - 16, 'THINKING...', { ...HUD_LABEL_STYLE, color: hex(NEON.yellow) }).setOrigin(0.5).setVisible(false);
   }
 
   private refreshHud(): void {

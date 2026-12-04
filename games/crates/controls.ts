@@ -8,4 +8,5 @@ import { PAD } from '../../shared/gamepad';
 export const EXTRA_CONTROLS = {
   undo: { label: 'Undo', keys: ['Z', 'BACKSPACE', 'U'], buttons: [PAD.b, PAD.x] },
   restart: { label: 'Restart level', keys: ['R'], buttons: [PAD.y] },
+  hint: { label: 'Hint', keys: ['H'], buttons: [PAD.lb] },
 } satisfies Record<string, ExtraControl>;

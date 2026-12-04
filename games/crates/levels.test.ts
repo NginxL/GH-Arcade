@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BOARD } from './config';
 import { LEVELS } from './levels';
-import { liveCells, parseLevel, Puzzle } from './rules';
-import { solve } from './solver';
+import { liveCells, parseLevel, Puzzle, tryMove } from './rules';
+import { beginSearch, hintFrom, hintFromPath, search, solve } from './solver';
 import { TROPHIES } from './trophies';
 
 describe('levels', () => {
@@ -74,5 +74,81 @@ describe('solver', () => {
   it('finds the shortest route, walking included', () => {
     const s = solve(parseLevel(['######', '#@   #', '#  $.#', '######']));
     expect(s).toMatchObject({ moves: 3, pushes: 1 });
+  });
+
+  it('solves from a position part way through a level', () => {
+    const level = parseLevel(LEVELS[4].map);
+    const whole = solve(level)!;
+    const puzzle = new Puzzle(level);
+    for (const dir of whole.path.slice(0, 5)) puzzle.move(dir);
+    const rest = solve(level, 2_000_000, puzzle.state);
+    expect(rest?.moves).toBe(whole.moves - 5);
+    for (const dir of rest!.path) expect(puzzle.move(dir)).not.toBeNull();
+    expect(puzzle.solved).toBe(true);
+  });
+
+  it('tells a position with no solution from a search that ran out of room', () => {
+    const level = parseLevel(LEVELS[13].map);
+    expect(search(level, level.start, 50).status).toBe('limit');
+    // A crate pushed into a corner settles it without a search.
+    const stuck = parseLevel(['#####', '#$ @#', '#  .#', '#####']);
+    expect(search(stuck).status).toBe('none');
+    // Here every crate stands where it could still reach a target, but the lower target can never be filled.
+    const blocked = parseLevel(['#######', '#@$ $.#', '###.###', '#######']);
+    expect(search(blocked).status).toBe('none');
+  });
+
+  it('reaches the same answer when the work is done a little at a time', () => {
+    const level = parseLevel(LEVELS[8].map);
+    const run = beginSearch(level);
+    let slices = 0;
+    let found = run.run(() => true);
+    while (!found) {
+      slices++;
+      found = run.run(() => true);
+    }
+    expect(slices).toBeGreaterThan(10);
+    expect(found).toEqual(search(level));
+    // Asking again after the answer gives the answer again.
+    expect(run.run()).toBe(found);
+  });
+});
+
+describe('hints', () => {
+  const level = parseLevel(['#######', '#@  $.#', '#     #', '#######']);
+
+  it('point at the crate to push and the way to push it', () => {
+    const hint = hintFrom(level, level.start, search(level));
+    expect(hint).toMatchObject({ kind: 'push', crate: 11, dir: 'right' });
+    expect(hint.kind === 'push' && hint.path).toEqual(['right', 'right', 'right']);
+  });
+
+  it('follow the rest of a known solution without a new search', () => {
+    const path = ['right', 'right', 'right'] as const;
+    const one = tryMove(level, level.start, 'right')!.state;
+    expect(hintFromPath(level, one, path.slice(1))).toMatchObject({ kind: 'push', crate: 11, dir: 'right' });
+    // A path that no longer fits the position (the robot walked off it) is not a hint.
+    const off = tryMove(level, level.start, 'down')!.state;
+    expect(hintFromPath(level, off, ['left']).kind).toBe('unknown');
+    expect(hintFromPath(level, off, []).kind).toBe('unknown');
+  });
+
+  it('say so when the position is lost, already solved, or too big to search', () => {
+    const lost = { player: 8, crates: [15] };
+    expect(hintFrom(level, lost, search(level, lost)).kind).toBe('none');
+    const solved = { player: 11, crates: [12] };
+    expect(hintFrom(level, solved, search(level, solved)).kind).toBe('solved');
+    expect(hintFrom(level, level.start, { status: 'limit' }).kind).toBe('unknown');
+  });
+
+  it('are found for every level from its start', () => {
+    for (const def of LEVELS.slice(0, 10)) {
+      const l = parseLevel(def.map);
+      const hint = hintFrom(l, l.start, search(l));
+      expect(hint.kind, def.name).toBe('push');
+      if (hint.kind !== 'push') continue;
+      expect(l.start.crates, def.name).toContain(hint.crate);
+      expect(hint.path).toHaveLength(def.par);
+    }
   });
 });
