@@ -305,7 +305,8 @@ export class GameScene extends Phaser.Scene {
     this.combo = 0;
     this.updateHud();
     tone({ freq: 220, toFreq: 330, duration: 0.08, type: 'triangle', volume: 0.1 });
-    this.tweens.add({ targets: this.paddle, scaleY: 0.6, duration: 60, yoyo: true });
+    // From full height each time: a second ball landing mid-squash would otherwise yoyo back to the squashed height.
+    this.tweens.add({ targets: this.paddle, scaleY: { from: 1, to: 0.6 }, duration: 60, yoyo: true });
   }
 
   private onBrickHit(_ball: Img, brick: Img): void {

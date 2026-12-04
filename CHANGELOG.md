@@ -13,6 +13,9 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Astro Blaster: a Daily wave's rocks no longer drift out of step between players when a rock would have appeared next to the ship.
 - Neon Glide: on touch, lifting a second finger no longer cuts the thrust while the first is still held.
 - Neon Tanks: a tap near your tank no longer fires with the previous aim. A shot needs a drag that moved the barrel.
+- Neon Golf: wall bounces make their sound and rumble from the first stroke of every hole, not only the first hole.
+- Neon Mines: a number you open shows at once, even while an earlier flood is still playing out.
+- Neon Breakout: the paddle no longer stays squashed when two balls hit it close together.
 
 ## 2026-12-03
 

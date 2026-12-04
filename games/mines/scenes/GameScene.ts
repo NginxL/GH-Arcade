@@ -94,7 +94,6 @@ export class GameScene extends Phaser.Scene {
   private animUntil = 0;
   /** Numbers waiting for their cell's flash, in the order they appear. */
   private pending: number[] = [];
-  private pendingHead = 0;
   private numbers: (Phaser.GameObjects.Image | undefined)[] = [];
   private detonated: boolean[] = [];
   private shownWrong: number[] = [];
@@ -138,7 +137,6 @@ export class GameScene extends Phaser.Scene {
     this.clock = 0;
     this.animUntil = 0;
     this.pending = [];
-    this.pendingHead = 0;
     this.numbers = [];
     this.shownWrong = [];
     this.winAt = -1;
@@ -429,10 +427,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showPendingNumbers(): void {
-    while (this.pendingHead < this.pending.length) {
-      const index = this.pending[this.pendingHead];
-      if (this.revealAt[index] > this.clock) break;
-      this.pendingHead++;
+    // The whole list, not just its front: a cell opened beside an earlier flood is due long before
+    // that flood's far cells, and would otherwise sit blank behind them.
+    let waiting = 0;
+    for (const index of this.pending) {
+      if (this.revealAt[index] > this.clock) {
+        this.pending[waiting++] = index;
+        continue;
+      }
       const t = this.numbers[index];
       if (!t) continue;
       t.setVisible(true);
@@ -441,6 +443,7 @@ export class GameScene extends Phaser.Scene {
         this.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.easeOut' });
       }
     }
+    this.pending.length = waiting;
   }
 
   // ---------------------------------------------------------------- endings

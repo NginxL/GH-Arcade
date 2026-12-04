@@ -161,6 +161,8 @@ export class GameScene extends Phaser.Scene {
     this.hole = parseHole(HOLES[index]);
     this.strokes = 0;
     this.simTime = 0;
+    // With the hole's clock, or the last hole's bounce would mute this one's until the clock caught up.
+    this.lastHitAt = 0;
     this.stepDebt = 0;
     this.rollTime = 0;
     this.placeBall(this.hole.tee);
