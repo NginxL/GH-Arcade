@@ -23,7 +23,7 @@ export function rollDrop(next: () => number, chance: number): PowerUpKind | null
 }
 
 /**
- * The drop of every cell of a level layout (see LEVELS in config.ts), row by row: null for an empty
+ * The drop of every cell of a level layout (see LEVELS in levels.ts), row by row: null for an empty
  * cell and for a brick that holds nothing.
  */
 export function rollDrops(layout: readonly string[], next: () => number, chance: number): (PowerUpKind | null)[][] {

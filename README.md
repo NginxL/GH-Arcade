@@ -514,7 +514,7 @@ Each game folder has the same shape: `index.html`, `main.ts` (boots Phaser), `co
 
 **Up next**
 
-- [ ] Breakout level editor
+- [x] Breakout level editor
 - [ ] More two-player modes
 - [x] A second pinball table (Cascade) and a second maze layout
 

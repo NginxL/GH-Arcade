@@ -34,7 +34,8 @@ export class MenuScene extends Phaser.Scene {
       title: ['NEON', 'BREAKOUT'],
       help: `Move: mouse / touch / ${helpKeys(['left', 'right'], '← →')} / stick    Launch: click / ${helpKeys('action', 'space')} / A\nPause: ${helpKeys('pause', 'P')} / Start    Mute: ${helpKeys('mute', 'M')}`,
       // Daily: the same power-ups from the same bricks for everyone on a given (UTC) date, with its own best score.
-      modes: DAILY_MODES,
+      // Editor: the game scene passes this choice on to the level editor (see GameScene.init).
+      modes: [...DAILY_MODES, { label: 'EDITOR', data: { editor: true } }],
     });
   }
 }

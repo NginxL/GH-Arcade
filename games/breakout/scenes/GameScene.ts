@@ -4,15 +4,11 @@ import {
   BALL_MAX_SPEED,
   BALL_RADIUS,
   BALL_SPEED_PER_LEVEL,
-  BRICK_GAP,
-  BRICK_H,
-  BRICK_TOP,
-  BRICK_W,
+  brickCenter,
   COLORS,
-  COLS,
+  EDITOR_SCENE,
   GAME_ID,
   HEIGHT,
-  LEVELS,
   MAX_BOUNCE_ANGLE,
   PADDLE_Y,
   POWERUP_CHANCE,
@@ -22,12 +18,13 @@ import {
   WIDTH,
 } from '../config';
 import { type PowerUpKind, rollDrops } from '../drops';
+import { gridToLayout, layoutProblem, LEVELS, loadCustomGrid } from '../levels';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, diceFor } from '../../../shared/rng';
-import { endRun, SCENE } from '../../../shared/scenes';
+import { endRun, SCENE, showMatchResult } from '../../../shared/scenes';
 import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
 import { addGlow, burstEmitter, dailyHudLabel, fadeInScene, fadeOutScene, floatText, HUD_STYLE, impact, neonText, PIXEL_FONT, reducedMotion, showBanner, sparkTexture } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
@@ -44,6 +41,10 @@ interface GameData {
   daily?: boolean;
   /** The daily challenge already under way, handed from level to level so a run keeps its day past midnight UTC. */
   run?: DailyRun | null;
+  /** Play the level drawn in the editor: one level, with no best score and no trophies. */
+  custom?: boolean;
+  /** The menu's EDITOR choice: open the level editor instead of a game. */
+  editor?: boolean;
 }
 
 /** How each power-up looks; how likely each is lives with the drop rules in ../drops. */
@@ -71,6 +72,12 @@ export class GameScene extends Phaser.Scene {
   private daily: DailyRun | null = null;
   /** Random choices by part: seeded in a daily challenge, Math.random otherwise. */
   private dice = diceFor(null);
+  /** The rows of bricks being played (see LEVELS). */
+  private layout: readonly string[] = LEVELS[0];
+  /** True when the level is the player's own, which earns no best score and no trophies. */
+  private custom = false;
+  /** True when this start only passes through to the level editor. */
+  private toEditor = false;
 
   private paddle!: Img;
   private balls!: Phaser.Physics.Arcade.Group;
@@ -108,6 +115,22 @@ export class GameScene extends Phaser.Scene {
     // Daily: the drops and multi-ball angles are seeded from the date, so everyone gets the same ones today.
     this.daily = data.run ?? dailyRunFrom(data, GAME_ID);
     this.dice = diceFor(this.daily);
+
+    this.custom = data.custom === true;
+    this.toEditor = data.editor === true;
+    this.layout = LEVELS[this.level % LEVELS.length];
+    if (this.custom) {
+      // A custom run is its one level from the start, and never a daily challenge.
+      this.level = 0;
+      this.score = 0;
+      this.lives = START_LIVES;
+      this.daily = null;
+      this.dice = diceFor(null);
+      // The saved level is read through its checks; one with no brick left goes back to the editor.
+      const layout = gridToLayout(loadCustomGrid());
+      if (layoutProblem(layout)) this.toEditor = true;
+      else this.layout = layout;
+    }
   }
 
   private get ballSpeed(): number {
@@ -115,6 +138,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    if (this.toEditor) {
+      this.scene.start(EDITOR_SCENE);
+      return;
+    }
     fadeInScene(this);
     this.drawBackground();
 
@@ -143,7 +170,7 @@ export class GameScene extends Phaser.Scene {
 
     this.createHud();
     this.bindInput();
-    showBanner(this, `LEVEL ${this.level + 1}`);
+    showBanner(this, this.custom ? 'CUSTOM LEVEL' : `LEVEL ${this.level + 1}`);
   }
 
   // ---------------------------------------------------------------- setup
@@ -156,9 +183,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildLevel(): void {
-    const layout = LEVELS[this.level % LEVELS.length];
-    const rowWidth = COLS * BRICK_W + (COLS - 1) * BRICK_GAP;
-    const startX = (WIDTH - rowWidth) / 2 + BRICK_W / 2;
+    const layout = this.layout;
     // What each brick holds is rolled here, a part per level, so it does not depend on the order they break in.
     const drops = rollDrops(layout, this.dice(`powerups:${this.level}`).next, POWERUP_CHANCE);
 
@@ -166,8 +191,7 @@ export class GameScene extends Phaser.Scene {
       [...row].forEach((cell, c) => {
         const hp = Number(cell);
         if (!hp) return;
-        const x = startX + c * (BRICK_W + BRICK_GAP);
-        const y = BRICK_TOP + r * (BRICK_H + BRICK_GAP);
+        const { x, y } = brickCenter(c, r);
         const color = hp >= 3 ? COLORS.white : ROW_COLORS[r % ROW_COLORS.length];
         const brick = this.bricks.create(x, y, 'brick') as Img;
         brick.setTint(color).setData({ hp, maxHp: hp, color, drop: drops[r][c] });
@@ -226,7 +250,7 @@ export class GameScene extends Phaser.Scene {
     const style = HUD_STYLE;
     this.scoreText = this.add.text(WIDTH / 2, 24, '', style).setOrigin(0.5);
     this.comboText = this.add.text(WIDTH / 2, 50, '', { ...style, fontSize: '12px', color: '#ffe45e' }).setOrigin(0.5);
-    this.levelText = this.add.text(WIDTH - 20, 24, `LV ${this.level + 1}`, style).setOrigin(1, 0.5);
+    this.levelText = this.add.text(WIDTH - 20, 24, this.levelLabel, style).setOrigin(1, 0.5);
     this.hint = neonText(this, WIDTH / 2, PADDLE_Y - 70, 'CLICK OR SPACE TO LAUNCH', 12, COLORS.white).setAlpha(0.8);
     this.tweens.add({ targets: this.hint, alpha: 0.2, duration: 600, yoyo: true, repeat: -1 });
     // Top left: the daily challenge's label.
@@ -242,7 +266,7 @@ export class GameScene extends Phaser.Scene {
     // Restart always goes back to level 1, not the level in progress.
     this.pause = new PauseController(this, this.controls, {
       canPause: () => !this.levelDone,
-      restartData: { level: 0, score: 0, daily: this.daily !== null },
+      restartData: { level: 0, score: 0, daily: this.daily !== null, custom: this.custom },
     });
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => (this.targetX = p.x));
@@ -256,6 +280,8 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- loop
 
   update(_time: number, deltaMs: number): void {
+    // On the way to the editor nothing was built.
+    if (this.toEditor) return;
     if (this.pause.isPaused) return;
     const dt = frameSeconds(deltaMs);
 
@@ -343,7 +369,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.combo++;
-    reach('breakout.combo', this.combo);
+    if (!this.custom) reach('breakout.combo', this.combo);
     const points = 10 * (brick.getData('maxHp') as number) * Math.min(this.combo, 8);
     this.score += points;
     this.updateHud();
@@ -402,7 +428,7 @@ export class GameScene extends Phaser.Scene {
         if (!this.stuck && source) {
           this.spawnBall(false, source);
           this.spawnBall(false, source);
-          reach('breakout.multi', this.balls.countActive());
+          if (!this.custom) reach('breakout.multi', this.balls.countActive());
         }
         floatText(this, this.paddle.x, PADDLE_Y - 30, 'MULTI', color);
         break;
@@ -447,6 +473,10 @@ export class GameScene extends Phaser.Scene {
 
     if (this.lives <= 0) {
       this.levelDone = true;
+      if (this.custom) {
+        this.time.delayedCall(700, () => this.showCustomResult('GAME OVER', COLORS.pink));
+        return;
+      }
       endRun(this, { gameId: GAME_ID, score: this.score, detail: `REACHED LEVEL ${this.level + 1}`, ...dailyOutcome(this.daily) }, 700);
       return;
     }
@@ -457,7 +487,7 @@ export class GameScene extends Phaser.Scene {
 
   private clearLevel(): void {
     this.levelDone = true;
-    unlock('breakout.clear');
+    if (!this.custom) unlock('breakout.clear');
     const bonus = 250 * (this.level + 1);
     this.score += bonus;
     this.updateHud();
@@ -474,6 +504,12 @@ export class GameScene extends Phaser.Scene {
     }
     for (const p of [...this.powerups.getChildren()]) this.removePowerUp(p as Img);
 
+    // A custom level is the whole run: it ends here, with no next level.
+    if (this.custom) {
+      this.time.delayedCall(500, () => this.showCustomResult('LEVEL CLEAR', COLORS.green));
+      return;
+    }
+
     playNotes(this, SUCCESS_NOTES, { stepMs: 110, duration: 0.18, type: 'triangle', volume: 0.1 });
     showBanner(this, `LEVEL CLEAR\n+${bonus}`, COLORS.green);
     this.time.delayedCall(1800, () => {
@@ -484,10 +520,28 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * The end of a run on a custom level, won or lost: the result screen two-player matches use, which
+   * counts the play but keeps no score, so the best score and the top five stay as they were.
+   */
+  private showCustomResult(title: string, color: number): void {
+    showMatchResult(this, this.controls, {
+      gameId: GAME_ID,
+      title,
+      color,
+      tally: this.score.toLocaleString(),
+      rematchData: { level: 0, score: 0, custom: true },
+    });
+  }
+
   // ---------------------------------------------------------------- hud
 
+  private get levelLabel(): string {
+    return this.custom ? 'CUSTOM' : `LV ${this.level + 1}`;
+  }
+
   private updateHud(): void {
-    reach('breakout.score', this.score);
+    if (!this.custom) reach('breakout.score', this.score);
     this.scoreText.setText(this.score.toLocaleString());
     this.comboText.setText(this.combo > 1 ? `COMBO x${Math.min(this.combo, 8)}` : '');
   }
@@ -497,7 +551,7 @@ export class GameScene extends Phaser.Scene {
     this.lifeIcons = Array.from({ length: Math.max(this.lives, 0) }, (_, i) =>
       this.add.image(WIDTH - 26 - i * 20, 50, 'ball').setTint(COLORS.pink).setScale(0.8),
     );
-    this.levelText.setText(`LV ${this.level + 1}`);
+    this.levelText.setText(this.levelLabel);
   }
 
   /** Arcade collider callbacks don't guarantee argument order, so find the object by texture key. */

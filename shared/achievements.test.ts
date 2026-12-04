@@ -273,7 +273,7 @@ describe('best scores', () => {
     const { a } = await fresh();
     const { GAME_SAVE_KEYS } = await import('./backup');
     // Saved keys that are not bests and so survive "reset best scores". Add a key here only on purpose.
-    const keptOnReset: string[] = [];
+    const keptOnReset: string[] = ['breakout:custom-level'];
     for (const key of Object.keys(GAME_SAVE_KEYS)) expect([...a.GAME_BEST_KEYS, ...keptOnReset], key).toContain(key);
   });
 });

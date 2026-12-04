@@ -1,4 +1,13 @@
+import type { SaveKeyMerge } from '../../shared/backup';
 import type { TrophyDef } from '../../shared/trophy-types';
+import { CUSTOM_LEVEL_KEY } from './levels';
+
+/**
+ * What this game saves for itself, so backups carry it: the level drawn in the editor, as the hits
+ * of each brick (see gridToSaved in levels.ts). It is not a best score, so "Reset best scores" keeps
+ * it; a merge of two devices keeps the tougher brick of each cell.
+ */
+export const SAVE_KEYS: Record<string, SaveKeyMerge> = { [CUSTOM_LEVEL_KEY]: 'higher' };
 
 /**
  * This game's trophies. The arcade collects every games/<slug>/trophies.ts automatically, so adding

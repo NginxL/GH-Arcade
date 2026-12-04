@@ -15,6 +15,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Neon Crates has a hint: press H, LB on a gamepad or the HINT button to see which crate to push next and which way, or to learn that the position can no longer be solved. A solve that used a hint does not earn the par trophy.
 - Neon Crates plays your own levels: choose CUSTOM LEVEL on the level select and paste one in standard box-pushing notation. It says why a level is rejected, and keeps your best for each.
 - Neon Pinball has a second table, Cascade: pick Classic or Cascade on the menu. Cascade has sloping lanes and a diagonal run of bumpers. Both tables share one best score.
+- Neon Breakout has a level editor: pick EDITOR on the menu, paint bricks of 1 to 3 hits with mouse, touch, keyboard or gamepad, then play your level. Custom levels do not count for best scores or trophies.
 
 ### Changed
 
