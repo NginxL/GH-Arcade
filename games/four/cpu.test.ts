@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '../../shared/rng';
 import { boardFrom, type Cell, createBoard, drop, findWin, isFull, legalMoves, other, type Player } from './board';
 import { COLS, CPU_DEPTH, type CpuLevel } from './config';
-import { bestMoves, chooseMove, COLUMN_ORDER, evaluate, winningMove } from './cpu';
+import { bestMoves, chooseMove, COLUMN_ORDER, evaluate, nodesVisited, winningMove } from './cpu';
 
 const LEVELS: readonly CpuLevel[] = ['easy', 'normal', 'hard'];
 
@@ -144,11 +144,25 @@ describe('CPU strength', () => {
     expect(wins).toBeGreaterThanOrEqual(games - 2);
   });
 
-  it('answers quickly at hard on an open board', () => {
+  it('keeps the hard search small on an open board', () => {
+    // Work is counted in positions, not milliseconds, so a busy machine cannot fail this and a real
+    // slowdown cannot hide. The search looks into 1,855 positions here; one move deeper is 5,348, and
+    // a lost pruning rule is far more than that.
     const board = boardFrom(['.......', '.......', '.......', '...2...', '..12...', '..11.2.']);
-    const start = performance.now();
+    const before = nodesVisited();
     chooseMove(board, 1, 'hard', createRng(1).next);
-    // The game wants well under 150 ms; the limit here is loose so a busy test machine does not fail it.
-    expect(performance.now() - start).toBeLessThan(1000);
+    const nodes = nodesVisited() - before;
+    expect(nodes).toBeGreaterThan(0);
+    expect(nodes).toBeLessThan(2500);
+  });
+
+  it('does the same amount of work every time it is asked', () => {
+    const board = boardFrom(['.......', '.......', '.......', '...2...', '..12...', '..11.2.']);
+    const count = () => {
+      const before = nodesVisited();
+      bestMoves(board, 1, CPU_DEPTH.hard);
+      return nodesVisited() - before;
+    };
+    expect(count()).toBe(count());
   });
 });

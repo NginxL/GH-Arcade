@@ -62,11 +62,23 @@ export function evaluate(board: Board, player: Player): number {
   return score;
 }
 
+/** How many positions the search has looked into since the module loaded. */
+let visited = 0;
+
+/**
+ * The search's work so far, in positions looked into. Unlike a stopwatch it is the same on every
+ * machine, so a test can take it before and after a search to check that pruning still holds.
+ */
+export function nodesVisited(): number {
+  return visited;
+}
+
 /**
  * The value for `player`, who is about to move, of the best line found within `depth` moves. The
  * board is changed and put back as it goes; `heights` counts the discs in each column.
  */
 function negamax(cells: Cell[], heights: number[], player: Player, depth: number, alpha: number, beta: number, filled: number): number {
+  visited++;
   // A win on the spot ends the search of this position, so look for one before anything deeper.
   for (const col of COLUMN_ORDER) {
     if (heights[col] >= ROWS) continue;

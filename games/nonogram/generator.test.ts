@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cluesOf, FILLED, isSolved } from './clues';
-import { DAILY_DIFFICULTY, DIFFICULTIES, DIFFICULTY_ORDER, MAX_DENSITY } from './config';
+import { DAILY_DIFFICULTY, DIFFICULTIES, DIFFICULTY_ORDER, MAX_ATTEMPTS, MAX_DENSITY } from './config';
 import { generatePuzzle, randomPicture } from './generator';
 import { solvePuzzle } from './solver';
 import { createRng, dailyRng } from '../../shared/rng';
@@ -99,6 +99,31 @@ describe('generatePuzzle', () => {
       let most = 0;
       for (let seed = 0; seed < SEEDS; seed++) most = Math.max(most, generatePuzzle(DIFFICULTIES[id], createRng(`tries:${id}:${seed}`).next).attempts);
       expect(most, id).toBeLessThan(40);
+    }
+  });
+
+  it('falls back to the closest picture, still playable, when line logic solves none of them', () => {
+    // Thin salt-and-pepper noise: plenty of pictures pass for their looks, but lone cells leave line
+    // logic guessing, and the few repairs allowed do not rescue them.
+    const sparse = { size: 10, densityMin: 0.2, densityMax: 0.2, smooth: 0 };
+    for (let seed = 0; seed < 4; seed++) {
+      const puzzle = generatePuzzle(sparse, createRng(`fallback:${seed}`).next);
+      expect(puzzle.lineSolvable, `seed ${seed}`).toBe(false);
+      expect(puzzle.attempts).toBe(MAX_ATTEMPTS);
+      expect(puzzle.size).toBe(sparse.size);
+      expect(puzzle.picture).toHaveLength(sparse.size * sparse.size);
+      // The flag is honest: the solver is left with cells it cannot decide.
+      const result = solvePuzzle(puzzle.clues);
+      expect(result.solved).toBe(false);
+      expect(result.unknown).toBeGreaterThan(0);
+      // The clues are the repaired picture's own, so filling in the picture wins the game.
+      expect(puzzle.clues).toEqual(cluesOf(puzzle.picture, sparse.size));
+      expect(isSolved(puzzle.picture, sparse.size, puzzle.clues)).toBe(true);
+      for (const line of [...puzzle.clues.rows, ...puzzle.clues.cols]) expect(line.length).toBeGreaterThan(0);
+      const share = puzzle.picture.filter((c) => c === FILLED).length / puzzle.picture.length;
+      expect(share).toBeLessThanOrEqual(MAX_DENSITY);
+      // The same seed falls back to the same puzzle.
+      expect(generatePuzzle(sparse, createRng(`fallback:${seed}`).next)).toEqual(puzzle);
     }
   });
 
