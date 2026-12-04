@@ -10,6 +10,7 @@ import {
   emptyBoard,
   fullRows,
   gravitySeconds,
+  gravitySteps,
   lock,
   type Piece,
   PIECE_TYPES,
@@ -221,5 +222,32 @@ describe('gravitySeconds', () => {
       expect(s).toBeLessThanOrEqual(previous);
       previous = s;
     }
+  });
+});
+
+describe('gravitySteps', () => {
+  it('moves one row per interval and banks the rest', () => {
+    const fall = gravitySteps(0.9, 0.2, 1);
+    expect(fall.steps).toBe(1);
+    expect(fall.banked).toBeCloseTo(0.1);
+  });
+
+  it('does not spend time banked at a slow interval when soft drop starts', () => {
+    // Level 1 gravity has banked 0.9 s; a one-frame tap of Down at the 0.03 s soft-drop interval.
+    const fall = gravitySteps(0.9, 1 / 60, 0.03);
+    expect(fall.steps).toBe(1);
+    expect(fall.banked).toBeLessThan(0.03);
+  });
+
+  it('keeps soft drop at its own rate while held', () => {
+    let banked = 0;
+    let rows = 0;
+    for (let frame = 0; frame < 60; frame++) {
+      const fall = gravitySteps(banked, 1 / 60, 0.03);
+      banked = fall.banked;
+      rows += fall.steps;
+    }
+    expect(rows).toBeGreaterThanOrEqual(32);
+    expect(rows).toBeLessThanOrEqual(34);
   });
 });

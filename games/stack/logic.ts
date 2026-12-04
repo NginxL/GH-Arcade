@@ -208,3 +208,15 @@ export function gravitySeconds(level: number): number {
   const base = Math.max(0.8 - (level - 1) * 0.007, 0);
   return Math.max(Math.pow(base, level - 1), 1 / 60);
 }
+
+/**
+ * How many rows gravity moves the piece this frame. `banked` is the time left over from earlier
+ * frames, `seconds` the frame's length and `interval` the seconds per row right now. Time banked at
+ * a slow interval is capped at the current one, so starting a soft drop cannot spend a second of
+ * saved-up gravity as dozens of fast rows.
+ */
+export function gravitySteps(banked: number, seconds: number, interval: number): { steps: number; banked: number } {
+  const total = Math.min(banked, interval) + seconds;
+  const steps = Math.floor(total / interval);
+  return { steps, banked: total - steps * interval };
+}

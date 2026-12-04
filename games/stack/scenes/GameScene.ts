@@ -27,6 +27,7 @@ import {
   emptyBoard,
   fullRows,
   gravitySeconds,
+  gravitySteps,
   HIDDEN_ROWS,
   LINE_POINTS,
   lock,
@@ -307,9 +308,9 @@ export class GameScene extends Phaser.Scene {
   private applyGravity(delta: number): void {
     const soft = this.controls.isDown('down');
     const interval = soft ? Math.min(gravitySeconds(this.level), SOFT_DROP_SECONDS) : gravitySeconds(this.level);
-    this.gravityAcc += delta / 1000;
-    while (this.gravityAcc >= interval) {
-      this.gravityAcc -= interval;
+    const fall = gravitySteps(this.gravityAcc, delta / 1000, interval);
+    this.gravityAcc = fall.banked;
+    for (let step = 0; step < fall.steps; step++) {
       const moved = tryMove(this.board, this.piece, 0, 1);
       if (!moved) {
         this.gravityAcc = 0;
