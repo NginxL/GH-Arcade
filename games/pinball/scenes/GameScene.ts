@@ -51,6 +51,7 @@ import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { getSettings, helpKeys } from '../../../shared/settings';
 import { noise, tone } from '../../../shared/sfx';
+import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { burstEmitter, floatText, HUD_LABEL_STYLE, HUD_STYLE, NEON, showBanner, impact } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
@@ -92,7 +93,13 @@ export class GameScene extends Phaser.Scene {
   private touchSides = new Map<number, 1 | -1>();
 
   private walls!: Phaser.GameObjects.Graphics;
+  /** Bumpers, posts and lane lights, as Images of baked textures. */
+  private fixtures!: StampLayer;
+  /** Slingshots, targets, flipper arms, the plunger and the ball save light, above the fixtures. */
   private gfx!: Phaser.GameObjects.Graphics;
+  /** The round ends of the flippers that swing, one per flipper, above the arms. */
+  private flipperTips: Phaser.GameObjects.Image[] = [];
+  private ballImage!: Phaser.GameObjects.Image;
   private burst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private scoreText!: Phaser.GameObjects.Text;
   private ballText!: Phaser.GameObjects.Text;
@@ -120,8 +127,10 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.cameras.main.fadeIn(250, 5, 5, 13);
-    this.walls = this.add.graphics();
-    this.gfx = this.add.graphics();
+    // Explicit depths, because the fixture Images are made after these Graphics and the HUD.
+    this.walls = this.add.graphics().setDepth(-4);
+    this.fixtures = new StampLayer(this, -3);
+    this.gfx = this.add.graphics().setDepth(-2);
     this.burst = burstEmitter(this, 240, 450);
     this.drawTable();
 
@@ -153,6 +162,34 @@ export class GameScene extends Phaser.Scene {
     this.pause = new PauseController(this, this.controls, { canPause: () => this.state !== 'over' });
     this.bindTouch();
     this.readyBall();
+    this.addMovers();
+    this.render();
+  }
+
+  /**
+   * The flipper ends and the ball, as Images above `gfx`: each is drawn into a texture once and
+   * only moved after that, since a Graphics would rebuild every circle each frame.
+   */
+  private addMovers(): void {
+    // One spare pixel all round, so a shape's soft edge is not cut off.
+    const capHalf = FLIPPER_R + 1;
+    const cap = bakeTexture(this, 'pinball-flipper-tip', capHalf * 2, capHalf * 2, (g) => {
+      g.fillStyle(NEON.yellow, 1).fillCircle(capHalf, capHalf, FLIPPER_R);
+    });
+    const pivot = bakeTexture(this, 'pinball-flipper-pivot', capHalf * 2, capHalf * 2, (g) => {
+      g.fillStyle(NEON.yellow, 1).fillCircle(capHalf, capHalf, FLIPPER_R);
+      g.fillStyle(NEON.bg, 1).fillCircle(capHalf, capHalf, 3);
+    });
+    for (const f of this.flippers) this.add.image(f.pivot.x, f.pivot.y, pivot).setDepth(-1);
+    this.flipperTips = this.flippers.map(() => this.add.image(0, 0, cap).setDepth(-1));
+
+    const ballHalf = BALL_R + 6;
+    const ball = bakeTexture(this, 'pinball-ball', ballHalf * 2, ballHalf * 2, (g) => {
+      g.fillStyle(NEON.white, 0.2).fillCircle(ballHalf, ballHalf, BALL_R + 5);
+      g.fillStyle(NEON.white, 1).fillCircle(ballHalf, ballHalf, BALL_R);
+      g.fillStyle(NEON.cyan, 0.8).fillCircle(ballHalf - 3, ballHalf - 3, 2.5);
+    });
+    this.ballImage = this.add.image(this.ball.x, this.ball.y, ball).setDepth(-1);
   }
 
   /** Touch: holding the left half works the left flipper, the right half the right flipper. One half also launches (see readInput). */
@@ -450,20 +487,24 @@ export class GameScene extends Phaser.Scene {
       g.lineStyle(4 + f * 4, f > 0 ? NEON.white : NEON.pink, 1).lineBetween(s.a.x, s.a.y, s.b.x, s.b.y);
     });
 
+    this.fixtures.begin();
     BUMPERS.forEach((bm, i) => {
       const f = this.flash(`bumper${i}`);
-      g.fillStyle(NEON.cyan, 0.15 + f * 0.5).fillCircle(bm.x, bm.y, bm.r + 4 + f * 4);
-      g.lineStyle(3, f > 0 ? NEON.white : NEON.cyan, 1).strokeCircle(bm.x, bm.y, bm.r);
-      g.fillStyle(NEON.cyan, 0.6 + f * 0.4).fillCircle(bm.x, bm.y, bm.r * 0.45);
+      // The glow is baked at its resting size and swells with the flash.
+      const glow = bm.r + 4;
+      this.disc(bm.x, bm.y, glow, NEON.cyan, 0.15 + f * 0.5, (glow + f * 4) / glow);
+      this.ring(bm.x, bm.y, bm.r, 3, f > 0 ? NEON.white : NEON.cyan, 1);
+      this.disc(bm.x, bm.y, bm.r * 0.45, NEON.cyan, 0.6 + f * 0.4);
     });
 
-    for (const p of POSTS) g.fillStyle(NEON.purple, 1).fillCircle(p.x, p.y, p.r);
+    for (const p of POSTS) this.disc(p.x, p.y, p.r, NEON.purple, 1);
 
     LANES.forEach((l, i) => {
       const lit = this.lanesLit[i];
-      g.lineStyle(2, NEON.yellow, lit ? 1 : 0.35).strokeCircle(l.x, l.y, 7);
-      if (lit) g.fillStyle(NEON.yellow, 1).fillCircle(l.x, l.y, 5);
+      this.ring(l.x, l.y, 7, 2, NEON.yellow, lit ? 1 : 0.35);
+      if (lit) this.disc(l.x, l.y, 5, NEON.yellow, 1);
     });
+    this.fixtures.end();
 
     TARGETS.forEach((t, i) => {
       if (this.targetsUp[i]) g.lineStyle(6, NEON.orange, 1).lineBetween(t.a.x, t.a.y, t.b.x, t.b.y);
@@ -474,14 +515,14 @@ export class GameScene extends Phaser.Scene {
       g.lineStyle(6, f > 0 ? NEON.white : NEON.green, 1).lineBetween(s.a.x, s.a.y, s.b.x, s.b.y);
     });
 
-    for (const f of this.flippers) {
+    this.flippers.forEach((f, i) => {
       const tx = f.pivot.x + Math.cos(f.angle) * FLIPPER_LEN;
       const ty = f.pivot.y + Math.sin(f.angle) * FLIPPER_LEN;
       g.lineStyle(FLIPPER_R * 2 + 8, NEON.yellow, 0.15).lineBetween(f.pivot.x, f.pivot.y, tx, ty);
       g.lineStyle(FLIPPER_R * 2, NEON.yellow, 1).lineBetween(f.pivot.x, f.pivot.y, tx, ty);
-      g.fillStyle(NEON.yellow, 1).fillCircle(f.pivot.x, f.pivot.y, FLIPPER_R).fillCircle(tx, ty, FLIPPER_R);
-      g.fillStyle(NEON.bg, 1).fillCircle(f.pivot.x, f.pivot.y, 3);
-    }
+      // The round ends are Images (see addMovers); the one at the pivot never moves.
+      this.flipperTips[i].setPosition(tx, ty);
+    });
 
     // Plunger spring and charge meter.
     const springTop = PLUNGER_Y + BALL_R + this.charge * 16;
@@ -498,11 +539,24 @@ export class GameScene extends Phaser.Scene {
       if (on) g.fillStyle(NEON.green, 0.9).fillTriangle(380, 580, 372, 594, 388, 594);
     }
 
-    if (this.state !== 'over') {
-      const b = this.ball;
-      g.fillStyle(NEON.white, 0.2).fillCircle(b.x, b.y, BALL_R + 5);
-      g.fillStyle(NEON.white, 1).fillCircle(b.x, b.y, BALL_R);
-      g.fillStyle(NEON.cyan, 0.8).fillCircle(b.x - 3, b.y - 3, 2.5);
-    }
+    this.ballImage.setPosition(this.ball.x, this.ball.y).setVisible(this.state !== 'over');
+  }
+
+  /**
+   * A filled circle of radius `r` centred on (x, y), from a white disc baked once per radius and
+   * tinted. `scale` stretches it about its centre.
+   */
+  private disc(x: number, y: number, r: number, color: number, alpha: number, scale = 1): void {
+    // One spare pixel all round, so the disc's soft edge is not cut off.
+    const half = Math.ceil(r) + 1;
+    const key = bakeTexture(this, `pinball-disc-${r}`, half * 2, half * 2, (g) => g.fillStyle(0xffffff, 1).fillCircle(half, half, r));
+    this.fixtures.stamp(key, x - half * scale, y - half * scale, alpha, color).setScale(scale);
+  }
+
+  /** A circle outline of radius `r` and line `width` centred on (x, y), from a white ring baked once and tinted. */
+  private ring(x: number, y: number, r: number, width: number, color: number, alpha: number): void {
+    const half = Math.ceil(r + width / 2) + 1;
+    const key = bakeTexture(this, `pinball-ring-${r}-${width}`, half * 2, half * 2, (g) => g.lineStyle(width, 0xffffff, 1).strokeCircle(half, half, r));
+    this.fixtures.stamp(key, x - half, y - half, alpha, color);
   }
 }

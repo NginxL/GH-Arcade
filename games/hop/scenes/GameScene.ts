@@ -49,6 +49,8 @@ import type { TROPHIES } from '../trophies';
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
 
 const rowY = (row: number) => GRID_Y + row * CELL;
+/** Half the side of the bonus orb's texture: its 14 px glow and a spare pixel. */
+const ORB_HALF = 15;
 
 export class GameScene extends Phaser.Scene {
   private lanes: Lane[] = [];
@@ -80,10 +82,12 @@ export class GameScene extends Phaser.Scene {
 
   /** Lane backgrounds and docks, under the items. */
   private laneGfx!: Phaser.GameObjects.Graphics;
-  /** Logs, turtles and vehicles, as Images of baked textures. */
+  /** Logs, turtles, vehicles, docked hoppers and the bonus orb, as Images of baked textures. */
   private items!: StampLayer;
-  /** The edge mask, hopper, timer bar and lives, above the items. */
+  /** The edge mask and timer bar, above the items. */
   private gfx!: Phaser.GameObjects.Graphics;
+  /** The hopper and the lives, as Images of baked textures, above the edge mask. */
+  private top!: StampLayer;
   private burst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private scoreText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
@@ -114,6 +118,7 @@ export class GameScene extends Phaser.Scene {
     this.laneGfx = this.add.graphics().setDepth(-3);
     this.items = new StampLayer(this, -2);
     this.gfx = this.add.graphics().setDepth(-1);
+    this.top = new StampLayer(this, -0.5);
     this.burst = burstEmitter(this, 240, 600);
     const style = HUD_STYLE;
     this.scoreText = this.add.text(WIDTH / 2, 24, '0', style).setOrigin(0.5).setDepth(10);
@@ -299,7 +304,7 @@ export class GameScene extends Phaser.Scene {
 
   private render(): void {
     // Lanes go under the items, and everything after the items (the edge mask, the hopper and
-    // the HUD) goes on `gfx` above them.
+    // the HUD) goes on `gfx` and `top` above them.
     const g = this.laneGfx.clear();
     const gx = GRID_X;
     this.items.begin();
@@ -328,10 +333,13 @@ export class GameScene extends Phaser.Scene {
           const dx = gx + c * CELL;
           g.fillStyle(0x061a3a, 1).fillRect(dx, y + 6, DOCK_WIDTH * CELL, CELL - 6);
           g.lineStyle(2, NEON.green, 0.8).strokeRect(dx, y + 6, DOCK_WIDTH * CELL, CELL - 6);
-          if (this.docks[i]) this.drawHopper(g, dx + CELL, y + CELL / 2 + 3, 'up', NEON.green, 1);
+          if (this.docks[i]) this.stampHopper(this.items, dx + CELL, y + CELL / 2 + 3, 'up', NEON.green, 1);
           else if (i === this.orbDock && Math.floor(this.elapsed / 200) % 2 === 0) {
-            g.fillStyle(NEON.pink, 0.25).fillCircle(dx + CELL, y + CELL / 2 + 3, 14);
-            g.fillStyle(NEON.pink, 1).fillCircle(dx + CELL, y + CELL / 2 + 3, 6);
+            const key = bakeTexture(this, 'hop-orb', ORB_HALF * 2, ORB_HALF * 2, (o) => {
+              o.fillStyle(NEON.pink, 0.25).fillCircle(ORB_HALF, ORB_HALF, 14);
+              o.fillStyle(NEON.pink, 1).fillCircle(ORB_HALF, ORB_HALF, 6);
+            });
+            this.items.stamp(key, dx + CELL - ORB_HALF, y + CELL / 2 + 3 - ORB_HALF);
           }
         });
       }
@@ -351,6 +359,7 @@ export class GameScene extends Phaser.Scene {
     const gx = GRID_X;
     // Hide anything that slid past the grid edges.
     g.fillStyle(NEON.bg, 1).fillRect(0, GRID_Y, gx, rowY(11) - GRID_Y).fillRect(gx + GRID_W, GRID_Y, WIDTH - gx - GRID_W, rowY(11) - GRID_Y);
+    this.top.begin();
 
     if (this.alive || this.busy) {
       let x = this.px;
@@ -362,7 +371,7 @@ export class GameScene extends Phaser.Scene {
         y = Phaser.Math.Linear(rowY(this.hop.fromRow), rowY(this.row), t) + CELL / 2;
         scale = 1 + Math.sin(t * Math.PI) * 0.25;
       }
-      if (this.alive) this.drawHopper(g, GRID_X + x, y, this.facing, NEON.cyan, scale);
+      if (this.alive) this.stampHopper(this.top, GRID_X + x, y, this.facing, NEON.cyan, 1, scale);
     }
 
     // Timer bar.
@@ -373,7 +382,8 @@ export class GameScene extends Phaser.Scene {
     // Lives, capped so the icons never run into the score.
     // The daily label takes the left of the HUD, so the lives sit further right beside it.
     const livesX = this.daily ? 205 : 150;
-    for (let i = 0; i < Math.min(this.lives, 5); i++) this.drawHopper(g, livesX + i * 30, 24, 'up', NEON.cyan, 0.55);
+    for (let i = 0; i < Math.min(this.lives, 5); i++) this.stampHopper(this.top, livesX + i * 30, 24, 'up', NEON.cyan, 0.55);
+    this.top.end();
   }
 
   /**
@@ -429,6 +439,18 @@ export class GameScene extends Phaser.Scene {
         this.items.stamp(key, x, y);
       }
     }
+  }
+
+  /**
+   * Places a hopper centred on (x, y), from a texture baked once per facing, color and `size` (the
+   * scale it is drawn at): a Graphics would rebuild its circles every frame. `scale` then stretches
+   * that texture, for the swell of a hop.
+   */
+  private stampHopper(layer: StampLayer, x: number, y: number, facing: DirName, color: number, size: number, scale = 1): void {
+    // The glow reaches 20 px from the centre at full size; one spare pixel keeps its soft edge whole.
+    const half = Math.ceil(20 * size) + 1;
+    const key = bakeTexture(this, `hop-hopper-${facing}-${color}-${size}`, half * 2, half * 2, (g) => this.drawHopper(g, half, half, facing, color, size));
+    layer.stamp(key, x - half * scale, y - half * scale).setScale(scale);
   }
 
   /** The hopper: a rounded diamond with eyes looking where it's headed. */

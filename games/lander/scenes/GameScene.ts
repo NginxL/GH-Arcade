@@ -20,6 +20,7 @@ import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, diceFor } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { noise, tone } from '../../../shared/sfx';
+import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { isTouchDevice, VirtualButton, VirtualStick } from '../../../shared/touch';
 import {
   burstEmitter,
@@ -55,6 +56,8 @@ interface Bit {
 }
 
 const MAX_FLAME = 140;
+/** Radius of the disc texture every exhaust spark is scaled down from: the largest a spark gets. */
+const FLAME_R = 4;
 /** Below this altitude the HUD calls out what would go wrong on touchdown. */
 const CALLOUT_ALT = 170;
 const GREEN = hex(NEON.green);
@@ -107,6 +110,11 @@ export class GameScene extends Phaser.Scene {
   private debris: Bit[] = [];
 
   private terrainGfx!: Phaser.GameObjects.Graphics;
+  /** Wind streaks, under the pad lights and exhaust. */
+  private windGfx!: Phaser.GameObjects.Graphics;
+  /** Pad lights and exhaust sparks, as Images of baked discs. */
+  private dots!: StampLayer;
+  /** Debris, the lander and the fuel gauge, above the exhaust. */
   private gfx!: Phaser.GameObjects.Graphics;
   private spares: Phaser.GameObjects.Image[] = [];
   private burst!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -142,8 +150,11 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.fadeIn(250, 5, 5, 13);
     this.drawStars();
-    this.terrainGfx = this.add.graphics();
-    this.gfx = this.add.graphics();
+    // Explicit depths, because the disc Images are made after these Graphics and the HUD.
+    this.terrainGfx = this.add.graphics().setDepth(-5);
+    this.windGfx = this.add.graphics().setDepth(-4);
+    this.dots = new StampLayer(this, -3);
+    this.gfx = this.add.graphics().setDepth(-2);
     this.drawSpares();
     this.burst = burstEmitter(this, 240, 800);
 
@@ -438,28 +449,32 @@ export class GameScene extends Phaser.Scene {
 
   private render(): void {
     const g = this.gfx.clear();
+    const sky = this.windGfx.clear();
     const { pad, wind } = this.stageData;
 
     // Wind streaks drifting across the sky.
     if (wind !== 0 && !reducedMotion()) {
-      g.lineStyle(1, NEON.yellow, 0.18);
+      sky.lineStyle(1, NEON.yellow, 0.18);
       const drift = (this.elapsed / 1000) * wind * 9;
       for (let i = 0; i < 14; i++) {
         const x = (((i * 173 + drift) % (WIDTH + 60)) + WIDTH + 60) % (WIDTH + 60) - 30;
         const y = 110 + ((i * 89) % 220);
-        g.lineBetween(x, y, x + 24, y);
+        sky.lineBetween(x, y, x + 24, y);
       }
     }
 
+    this.dots.begin();
     // Pad lights blink while the stage is in play and stay lit after a landing.
     if (this.state === 'landed' || reducedMotion() || Math.floor(this.elapsed / 350) % 2 === 0) {
-      g.fillStyle(NEON.green, 1).fillCircle(pad.x1, pad.y - 4, 3).fillCircle(pad.x2, pad.y - 4, 3);
+      this.disc(pad.x1, pad.y - 4, 3, NEON.green, 1, 3);
+      this.disc(pad.x2, pad.y - 4, 3, NEON.green, 1, 3);
     }
 
     for (const b of this.flame) {
       const t = b.life / b.max;
-      g.fillStyle(t > 0.6 ? NEON.yellow : NEON.orange, t * 0.9).fillCircle(b.x, b.y, 1 + t * 2.6);
+      this.disc(b.x, b.y, 1 + t * 2.6, t > 0.6 ? NEON.yellow : NEON.orange, t * 0.9, FLAME_R);
     }
+    this.dots.end();
 
     for (const d of this.debris) {
       const dx = (Math.cos(d.angle) * d.len) / 2;
@@ -485,6 +500,18 @@ export class GameScene extends Phaser.Scene {
 
     // Spare landers under the stage counter.
     this.spares.forEach((icon, i) => icon.setVisible(i < this.lives));
+  }
+
+  /**
+   * A filled circle of radius `r` centred on (x, y): a white disc baked once per `baked` radius,
+   * then scaled and tinted, since a Graphics would rebuild every exhaust spark each frame.
+   */
+  private disc(x: number, y: number, r: number, color: number, alpha: number, baked: number): void {
+    // One spare pixel all round, so the disc's soft edge is not cut off.
+    const half = baked + 1;
+    const key = bakeTexture(this, `lander-disc-${baked}`, half * 2, half * 2, (g) => g.fillStyle(0xffffff, 1).fillCircle(half, half, baked));
+    const scale = r / baked;
+    this.dots.stamp(key, x - half * scale, y - half * scale, alpha, color).setScale(scale);
   }
 
   private drawLander(g: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, scale: number, legs: number): void {
