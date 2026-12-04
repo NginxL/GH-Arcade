@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { clearRecentUnlocks, drainRecentUnlocks, getHighScore, recordDailyPlay, recordRun, TOP_SIZE, type Trophy } from './achievements';
 import { ArcadeControls } from './controls';
+import { runAssisted } from './frame';
 import { OptionMenu } from './menu';
 import { modeIndex, modeQuery, withoutDay } from './modes';
 import { DAILY_MODE_LABEL, dailyResult, pastDailyLine, playedDaily, takeLinkedDayPlayed } from './rng';
@@ -103,11 +104,19 @@ export function buildMenu(scene: Phaser.Scene, opts: MenuOptions): void {
  * cannot be a record.
  */
 export function finishRun(gameId: string, score?: number): { isRecord: boolean; rank: number; earned: Trophy[] } {
+  // A run slowed by the speed assist sets no record and counts for nothing (see runAssisted in frame.ts).
+  if (runAssisted()) {
+    clearRecentUnlocks();
+    return { isRecord: false, rank: 0, earned: [] };
+  }
   const { isRecord, rank } = recordRun(gameId, score);
   // There is now progress worth keeping: ask the browser not to clear it (once per device).
   requestPersistence();
   return { isRecord: isRecord && score !== undefined, rank: score === undefined ? 0 : rank, earned: drainRecentUnlocks() };
 }
+
+/** What the game-over screen says in place of a run's own detail line when the speed assist was on. */
+export const ASSIST_LINE = 'ASSIST RUN: NO RECORDS';
 
 /**
  * Records the run the game-over screen is about to show, and returns what to say about it. A daily
@@ -116,6 +125,11 @@ export function finishRun(gameId: string, score?: number): { isRecord: boolean; 
  * (`dailyPast`) is a normal run as far as the records go: it leaves the daily results alone.
  */
 export function recordGameOver(data: GameOverData): { isRecord: boolean; rank: number; earned: Trophy[]; detail?: string } {
+  // The assist mark is read when the run ends (endRun); by now the game-over screen has reset it.
+  if (data.assisted) {
+    clearRecentUnlocks();
+    return { isRecord: false, rank: 0, earned: [], detail: ASSIST_LINE };
+  }
   let detail = data.detail;
   if (data.daily && data.dailyPast) detail = pastDailyLine(data.daily);
   else if (data.daily) {
@@ -164,7 +178,7 @@ export function endRun(scene: Phaser.Scene, data: GameOverData, delayMs = 0): vo
   endedScenes.add(scene);
   // Scene instances are reused, so the guard is lifted when this run's scene shuts down.
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => endedScenes.delete(scene));
-  const payload: GameOverData = { ...data, restartData: data.restartData ?? restartDataFor(scene) };
+  const payload: GameOverData = { ...data, assisted: runAssisted(), restartData: data.restartData ?? restartDataFor(scene) };
   const start = () => scene.scene.start(SCENE.gameOver, payload);
   if (delayMs > 0) scene.time.delayedCall(delayMs, start);
   else start();
@@ -242,6 +256,8 @@ export interface GameOverData {
   daily?: string;
   /** True when `daily` is an earlier day replayed from a shared link, which is not recorded. */
   dailyPast?: boolean;
+  /** True when any part of the run was slowed by the speed assist: it is shown but sets no record, daily result or trophy. */
+  assisted?: boolean;
   restartScene?: string;
   restartData?: object;
 }
@@ -286,14 +302,16 @@ export class ArcadeGameOverScene extends Phaser.Scene {
       };
       // Sharing stays on this screen, so the player can still pick where to go next.
       let sharing = false;
+      // An assisted run is not the day's result, so its shared text does not claim to be.
+      const sharedDaily = data.assisted ? undefined : data.daily;
       const share = async () => {
         if (chosen || sharing) return;
         sharing = true;
         // The page is titled "<game> · GH Arcade" (build/game-pages.ts).
-        const text = resultText({ title: document.title.split(' · ')[0], score: data.score, daily: data.daily });
+        const text = resultText({ title: document.title.split(' · ')[0], score: data.score, daily: sharedDaily });
         // A daily result links to its day, so whoever opens it gets the same board even after midnight UTC.
         const page = window.location.origin + window.location.pathname;
-        const url = data.daily ? page + modeQuery(DAILY_MODE_LABEL, data.daily) : page;
+        const url = sharedDaily ? page + modeQuery(DAILY_MODE_LABEL, sharedDaily) : page;
         const outcome = await shareResult(text, url);
         if (outcome === 'copied') showToast('Copied', 'Paste your result anywhere');
         if (outcome !== 'failed' || chosen) {

@@ -457,6 +457,18 @@ main {
 
 .row > span:first-child { min-width: 64px; }
 .row input[type='range'] { flex: 1; accent-color: var(--cyan); }
+.row select {
+  flex: none;
+  min-height: 40px;
+  margin-left: auto;
+  padding: 6px 10px;
+  font: 14px var(--sans);
+  color: var(--fg);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.row select:focus-visible { border-color: var(--cyan); outline: none; }
 .row output { min-width: 44px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .row.check { align-items: flex-start; cursor: pointer; }
 .row.check input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--cyan); }

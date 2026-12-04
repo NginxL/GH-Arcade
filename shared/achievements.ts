@@ -1,4 +1,5 @@
 import { GAMES } from '../games/registry';
+import { runAssisted } from './frame';
 import { GAME_MANIFESTS } from './game-manifests';
 import { arcadeDailyStreak, DAILY_TAG, dailiesPlayed } from './rng';
 import { normaliseTop, numberMap, TOP_SIZE, type TopScore } from './saved-shapes';
@@ -181,6 +182,8 @@ export function unlockedAt(id: string): number | undefined {
 
 /** Unlocks a trophy. Returns true if it was newly unlocked (and notifies listeners, e.g. for a toast). */
 export function unlock(id: string): boolean {
+  // No trophies in a run slowed by the speed assist (see runAssisted in frame.ts).
+  if (runAssisted()) return false;
   const trophy = TROPHIES.find((t) => t.id === id);
   if (!trophy || isUnlocked(id)) return false;
   save.unlocked[id] = Date.now();
@@ -222,6 +225,8 @@ export function reach(id: string, value: number): boolean {
  * total is written with the next unlock, when the run is recorded, or when the page is hidden.
  */
 export function addCounter(counter: string, amount = 1): number {
+  // Nor does such a run add to a running total.
+  if (runAssisted()) return save.counters[counter] ?? 0;
   const total = (save.counters[counter] ?? 0) + amount;
   save.counters[counter] = total;
   pending[counter] = (pending[counter] ?? 0) + amount;

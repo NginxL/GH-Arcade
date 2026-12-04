@@ -89,11 +89,18 @@ async function setup(opts: PauseOptions = {}, settings: Partial<Settings> = {}, 
   const tweens = { pauseAll: vi.fn(), resumeAll: vi.fn() };
   const world = { pause: vi.fn(), resume: vi.fn() };
   const time = { paused: false };
+  // The overlay is built from the dim, the title, the hint and then the menus' objects.
+  let overlayParts: FakeGameObject[] = [];
   const scene = {
     events,
     game: { events: gameEvents },
     scale: { gameSize: { width: 800, height: 600 } },
-    add: { rectangle: () => new FakeGameObject(), text: () => new FakeGameObject(), container: () => new FakeGameObject() },
+    add: { rectangle: () => new FakeGameObject(), text: () => new FakeGameObject(),
+      container: (_x: number, _y: number, parts: FakeGameObject[]) => {
+        overlayParts = parts;
+        return new FakeGameObject();
+      },
+    },
     scene: { manager: { keys: sceneKeys }, ...sceneCalls },
     tweens,
     time,
@@ -133,6 +140,8 @@ async function setup(opts: PauseOptions = {}, settings: Partial<Settings> = {}, 
       item.onSelect();
     },
     volume: async () => (await import('./settings')).getSettings().volume,
+    /** The line under the menu. */
+    hint: () => overlayParts[2],
   };
 }
 
@@ -308,6 +317,51 @@ describe('the pause menu', () => {
     const { settingsMenu, choose, volume } = await setup({}, { volume: 0.75 });
     choose(settingsMenu, 'VOLUME');
     expect(await volume()).toBe(1);
+  });
+
+  it('steps the game speed down and back to full speed, and says what a slowed run costs', async () => {
+    const { pause, main, settingsMenu, choose, hint } = await setup();
+    const { ASSIST_HINT } = await import('./pause');
+    const speed = async () => (await import('./settings')).getSettings().gameSpeed;
+    pause.toggle();
+    choose(main, 'SETTINGS');
+    expect(settingsMenu.labels[5]).toBe('SPEED  100%');
+    expect(hint().text).not.toBe(ASSIST_HINT);
+    choose(settingsMenu, 'SPEED');
+    expect(await speed()).toBe(0.85);
+    expect(settingsMenu.labels[5]).toBe('SPEED  85% ASSIST');
+    expect(hint().text).toBe(ASSIST_HINT);
+    choose(settingsMenu, 'SPEED');
+    expect(await speed()).toBe(0.7);
+    choose(settingsMenu, 'SPEED');
+    expect(await speed()).toBe(1);
+    expect(settingsMenu.labels[5]).toBe('SPEED  100%');
+    expect(hint().text).not.toBe(ASSIST_HINT);
+  });
+
+  it('a slowed run is an assisted one until RESTART begins a new run at full speed', async () => {
+    const { pause, main, settingsMenu, choose } = await setup();
+    const frame = await import('./frame');
+    // The game shell keeps the frame speed in step with the setting; here the test stands in for it.
+    (await import('./settings')).onSettingsChange((s) => frame.setGameSpeed(s.gameSpeed));
+    frame.markRunStart();
+    pause.toggle();
+    choose(settingsMenu, 'SPEED');
+    choose(settingsMenu, 'SPEED');
+    choose(settingsMenu, 'SPEED');
+    expect(frame.gameSpeed()).toBe(1);
+    expect(frame.runAssisted()).toBe(true);
+    choose(main, 'RESTART');
+    expect(frame.runAssisted()).toBe(false);
+  });
+
+  it('RESTART while slowed begins another assisted run', async () => {
+    const { pause, main, choose } = await setup({}, { gameSpeed: 0.7 });
+    const frame = await import('./frame');
+    frame.setGameSpeed(0.7);
+    pause.toggle();
+    choose(main, 'RESTART');
+    expect(frame.runAssisted()).toBe(true);
   });
 
   it('the Mute key toggles sound, on the settings page too', async () => {

@@ -536,3 +536,20 @@ describe('recordDailyPlay', () => {
     expect(a.isUnlocked('arcade.daily-streak')).toBe(false);
   });
 });
+
+describe('speed assist', () => {
+  it('earns no trophies and adds to no counters while a run is slowed', async () => {
+    const { a } = await fresh();
+    const frame = await import('./frame');
+    frame.setGameSpeed(0.7);
+    frame.markRunStart();
+    expect(a.unlock('snake.bonus')).toBe(false);
+    expect(a.isUnlocked('snake.bonus')).toBe(false);
+    expect(a.addCounter('arcade.plays')).toBe(0);
+    // Back at full speed, a new run earns them again.
+    frame.setGameSpeed(1);
+    frame.markRunStart();
+    expect(a.unlock('snake.bonus')).toBe(true);
+    expect(a.addCounter('arcade.plays')).toBe(1);
+  });
+});

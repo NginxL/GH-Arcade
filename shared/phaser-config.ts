@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { onUnlock } from './achievements';
 import { hideLoader, initGameChrome, showBootError } from './chrome';
+import { markRunStart, setGameSpeed, simDelta } from './frame';
 import { registerOffline } from './pwa';
-import { getSettings } from './settings';
+import { SCENE } from './scenes';
+import { getSettings, onSettingsChange } from './settings';
 import { initStorageNotice } from './storage-notice';
 import { showToast } from './toast';
 import { PIXEL_FONT } from './ui';
@@ -32,6 +34,29 @@ function applyReducedMotion(): void {
   proto.__motionAware = () => true;
 }
 
+/**
+ * The game speed assist, for every game at once: each frame's length is shortened by the `gameSpeed`
+ * setting before Phaser steps the game. Everything that runs from the frame time slows together:
+ * a scene's update() (and so `frameMs` / `frameSeconds`), timers, tweens, physics, animations and
+ * particles. The setting is followed live, so a change from the pause menu or the hub applies at once.
+ *
+ * It also keeps the "assisted run" mark (shared/frame.ts) honest: a new run can only begin from the
+ * menu, the game-over screen or the pause menu's RESTART, so the mark starts afresh while one of the
+ * first two is showing, and never part of the way through a run.
+ */
+function applyGameSpeed(game: Phaser.Game): void {
+  setGameSpeed(getSettings().gameSpeed);
+  markRunStart();
+  onSettingsChange((s) => setGameSpeed(s.gameSpeed));
+  const step = game.step;
+  game.step = (time: number, delta: number) => {
+    if (game.scene.isActive(SCENE.menu) || game.scene.isActive(SCENE.gameOver)) markRunStart();
+    step.call(game, time, simDelta(delta));
+  };
+  // Phaser binds the step when it starts its loop, normally after this; if it already has, hand it the new one.
+  if (game.loop.running) game.loop.callback = game.step;
+}
+
 /** Standard Phaser setup for arcade games: fixed logical resolution scaled to fit any screen. */
 function createArcadeGame(opts: ArcadeGameOptions): Phaser.Game {
   applyReducedMotion();
@@ -50,6 +75,7 @@ function createArcadeGame(opts: ArcadeGameOptions): Phaser.Game {
     input: { activePointers: 3, gamepad: true },
     scene: opts.scenes,
   });
+  applyGameSpeed(game);
   // Swap the page's "loading" placeholder for the game once its first frame is drawn.
   game.events.once(Phaser.Core.Events.POST_RENDER, hideLoader);
   // Handy for debugging and automated tests in `npm run dev`; stripped from production builds.

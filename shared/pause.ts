@@ -2,11 +2,13 @@ import Phaser from 'phaser';
 import { clearRecentUnlocks } from './achievements';
 import type { ArcadeControls } from './controls';
 import { isTouchDevice } from './device';
+import { markRunStart } from './frame';
 import { type MenuItem, OptionMenu } from './menu';
 import { hasEnded, restartDataFor, SCENE, setRestartData, toArcade } from './scenes';
 import {
   getSettings,
   keyLabel,
+  nextGameSpeed,
   nextTouchScale,
   padButtonFor,
   padButtonLabel,
@@ -33,6 +35,9 @@ export interface PauseOptions {
 export const PAUSE_REQUEST_EVENT = 'arcade:toggle-pause';
 export const PAUSE_STATE_EVENT = 'arcade:pause-state';
 
+/** Shown on the settings page while the game is slowed: a run played that way is an assisted one. */
+export const ASSIST_HINT = 'ASSIST RUNS SET NO RECORDS, DAILY RESULTS OR TROPHIES';
+
 /** The pages of the pause overlay; 'none' while the game is running. */
 type Page = 'main' | 'settings' | 'touch' | 'none';
 
@@ -41,8 +46,8 @@ type Page = 'main' | 'settings' | 'touch' | 'none';
  * M / Back toggle mute, and the game pauses itself when the tab or window loses focus or a gamepad
  * disconnects.
  * Pausing freezes physics, tweens and timers and shows a menu: Resume, Restart, Settings, Main menu,
- * Arcade. Settings opens a second page for volume, sound, motion, colors and rumble, so players (touch
- * players included) can change them without leaving the game. On touch screens it also leads to a
+ * Arcade. Settings opens a second page for volume, sound, motion, colors, rumble and game speed, so players
+ * (touch players included) can change them without leaving the game. On touch screens it also leads to a
  * page for the on-screen controls: button size, left-handed layout and vibration.
  */
 
@@ -86,7 +91,15 @@ export class PauseController {
     };
     const items: MenuItem[] = [
       { label: 'RESUME', onSelect: () => this.toggle() },
-      { label: 'RESTART', onSelect: () => leave(() => scene.scene.restart(restartData)) },
+      {
+        label: 'RESTART',
+        onSelect: () =>
+          leave(() => {
+            // A new run: it is an assisted one only if the game is slowed from here on.
+            markRunStart();
+            scene.scene.restart(restartData);
+          }),
+      },
       { label: 'SETTINGS', onSelect: () => this.showPage('settings') },
       { label: 'MAIN MENU', onSelect: () => leave(() => scene.scene.start(SCENE.menu)) },
       { label: 'ARCADE', onSelect: () => leave(toArcade) },
@@ -99,6 +112,8 @@ export class PauseController {
     // Labels are filled in by refreshSettings(), which shows each option's current value.
     this.settingsMenu = new OptionMenu(scene, all, {
       ...layout,
+      // One option more on touch screens, so the rows sit closer there to stay clear of the title and the hint.
+      spacing: isTouchDevice() ? 38 : layout.spacing,
       items: [
         // Each choice steps the volume up by 20%, wrapping back to 0 after 100.
         { label: 'VOLUME', onSelect: () => this.change({ volume: (Math.round(getSettings().volume * 5) + 1) % 6 / 5 }) },
@@ -106,6 +121,8 @@ export class PauseController {
         { label: 'MOTION', onSelect: () => this.change({ reducedMotion: !getSettings().reducedMotion }) },
         { label: 'COLORS', onSelect: () => this.change({ palette: getSettings().palette === 'neon' ? 'colorblind' : 'neon' }) },
         { label: 'RUMBLE', onSelect: () => this.change({ rumble: !getSettings().rumble }) },
+        // Each choice slows the game a step (100%, 85%, 70%), wrapping back to full speed. It applies as soon as play resumes.
+        { label: 'SPEED', onSelect: () => this.change({ gameSpeed: nextGameSpeed(getSettings().gameSpeed) }) },
         // Only worth offering where there is a touch screen to use them on, as in the hub's settings.
         ...(isTouchDevice() ? [{ label: 'TOUCH CONTROLS', onSelect: () => this.showPage('touch') }] : []),
         { label: 'BACK', onSelect: () => this.showPage('main') },
@@ -228,15 +245,19 @@ export class PauseController {
       this.touchMenu?.setEnabled(true);
     }
     this.title.setText(touch ? 'TOUCH CONTROLS' : settings ? 'SETTINGS' : 'PAUSED');
-    this.hint.setText(
-      touch ? 'SIZE AND LAYOUT CHANGE WHEN THE GAME RESTARTS' : settings ? 'COLORS CHANGE WHEN THE GAME RELOADS' : this.resumeHint,
-    );
+    this.hint.setText(touch ? 'SIZE AND LAYOUT CHANGE WHEN THE GAME RESTARTS' : settings ? this.settingsHint() : this.resumeHint);
   }
 
-  /** Applies a settings change made from the pause menu. Volume, sound and motion take effect at once. */
+  /** What the settings page says under its options: what a slowed game costs, once the game is slowed. */
+  private settingsHint(): string {
+    return getSettings().gameSpeed < 1 ? ASSIST_HINT : 'COLORS CHANGE WHEN THE GAME RELOADS';
+  }
+
+  /** Applies a settings change made from the pause menu. Volume, sound, motion and speed take effect at once. */
   private change(patch: Parameters<typeof updateSettings>[0]): void {
     updateSettings(patch);
     this.refreshSettings();
+    this.hint.setText(this.settingsHint());
     this.updateMuteText();
   }
 
@@ -247,6 +268,7 @@ export class PauseController {
     this.settingsMenu.setLabel(2, `MOTION  ${s.reducedMotion ? 'REDUCED' : 'FULL'}`);
     this.settingsMenu.setLabel(3, `COLORS  ${s.palette === 'colorblind' ? 'COLORBLIND' : 'NEON'}`);
     this.settingsMenu.setLabel(4, `RUMBLE  ${s.rumble ? 'ON' : 'OFF'}`);
+    this.settingsMenu.setLabel(5, `SPEED  ${Math.round(s.gameSpeed * 100)}%${s.gameSpeed < 1 ? ' ASSIST' : ''}`);
   }
 
   /** Applies a change to the on-screen controls. Vibration takes effect at once; size and layout on the next run. */

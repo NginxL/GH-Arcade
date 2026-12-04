@@ -12,6 +12,7 @@ import {
   type RebindableAction,
   resetSettings,
   type Settings,
+  toGameSpeed,
   updateSettings,
 } from '../../shared/settings';
 
@@ -52,6 +53,7 @@ export function initSettingsPanel(): void {
   const motion = dialog.querySelector<HTMLInputElement>('#reduced-motion')!;
   const colorblind = dialog.querySelector<HTMLInputElement>('#colorblind')!;
   const swatches = dialog.querySelector<HTMLDivElement>('#swatches')!;
+  const gameSpeed = dialog.querySelector<HTMLSelectElement>('#game-speed')!;
   const bindingList = dialog.querySelector<HTMLTableSectionElement>('#bindings')!;
   const touchSection = dialog.querySelector<HTMLElement>('#touch-settings')!;
   const touchScale = dialog.querySelector<HTMLInputElement>('#touch-scale')!;
@@ -71,6 +73,7 @@ export function initSettingsPanel(): void {
     padRumble.checked = s.rumble;
     motion.checked = s.reducedMotion;
     colorblind.checked = s.palette === 'colorblind';
+    gameSpeed.value = String(Math.round(s.gameSpeed * 100));
     touchScale.value = String(Math.round(s.touch.scale * 100));
     touchScaleValue.value = `${touchScale.value}%`;
     touchMirrored.checked = s.touch.mirrored;
@@ -158,6 +161,7 @@ export function initSettingsPanel(): void {
   padRumble.addEventListener('change', () => updateSettings({ rumble: padRumble.checked }));
   motion.addEventListener('change', () => updateSettings({ reducedMotion: motion.checked }));
   colorblind.addEventListener('change', () => updateSettings({ palette: colorblind.checked ? 'colorblind' : 'neon' }));
+  gameSpeed.addEventListener('change', () => updateSettings({ gameSpeed: toGameSpeed(Number(gameSpeed.value) / 100) }));
   const setTouch = (patch: Partial<Settings['touch']>) => updateSettings({ touch: { ...getSettings().touch, ...patch } });
   touchScale.addEventListener('input', () => setTouch({ scale: Number(touchScale.value) / 100 }));
   touchMirrored.addEventListener('change', () => setTouch({ mirrored: touchMirrored.checked }));

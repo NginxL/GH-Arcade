@@ -11,7 +11,7 @@ describe('defaults', () => {
     installMemoryStorage();
     installWindow(false);
     const { settings } = await freshModules();
-    expect(settings.getSettings()).toEqual({ volume: 0.8, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH });
+    expect(settings.getSettings()).toEqual({ volume: 0.8, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
   });
 
   it('reduced motion follows the OS preference', async () => {
@@ -40,7 +40,7 @@ describe('loading', () => {
     installMemoryStorage({ [KEY]: JSON.stringify({ volume: 7, muted: 'yes', palette: 'x', bindings: [1, 2] }) });
     installWindow();
     const { settings } = await freshModules();
-    expect(settings.getSettings()).toEqual({ volume: 1, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH });
+    expect(settings.getSettings()).toEqual({ volume: 1, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
   });
 
   it('keeps only well-formed bindings', async () => {
@@ -99,6 +99,62 @@ describe('touch settings', () => {
     // A size the hub's slider left between two steps lands on the next whole step.
     expect(settings.nextTouchScale(1.25)).toBe(1.4);
     expect(settings.nextTouchScale(1.5)).toBe(0.8);
+  });
+});
+
+describe('game speed', () => {
+  it('is full speed for a save from before the setting existed', async () => {
+    installMemoryStorage({ [KEY]: JSON.stringify({ version: 1, volume: 0.25 }) });
+    installWindow();
+    const { settings } = await freshModules();
+    expect(settings.getSettings().gameSpeed).toBe(1);
+  });
+
+  it('loads a saved speed', async () => {
+    installMemoryStorage({ [KEY]: JSON.stringify({ gameSpeed: 0.85 }) });
+    installWindow();
+    const { settings } = await freshModules();
+    expect(settings.getSettings().gameSpeed).toBe(0.85);
+  });
+
+  it('brings an out-of-range or in-between saved speed to the nearest one on offer', async () => {
+    for (const [saved, loaded] of [[3, 1], [0, 0.7], [-1, 0.7], [0.01, 0.7], [0.8, 0.85], [0.95, 1]]) {
+      installMemoryStorage({ [KEY]: JSON.stringify({ gameSpeed: saved }) });
+      installWindow();
+      const { settings } = await freshModules();
+      expect(settings.getSettings().gameSpeed).toBe(loaded);
+    }
+  });
+
+  it('ignores a saved speed that is not a number', async () => {
+    for (const saved of ['0.7', null, true, [0.7], { speed: 0.7 }]) {
+      installMemoryStorage({ [KEY]: JSON.stringify({ gameSpeed: saved }) });
+      installWindow();
+      const { settings } = await freshModules();
+      expect(settings.getSettings().gameSpeed).toBe(1);
+    }
+  });
+
+  it('saves a change, keeps it across a reload and goes back to full speed on reset', async () => {
+    const storage = installMemoryStorage();
+    installWindow();
+    const first = (await freshModules()).settings;
+    first.updateSettings({ gameSpeed: 0.7 });
+    expect(JSON.parse(storage.data.get(KEY)!).gameSpeed).toBe(0.7);
+    const second = (await freshModules()).settings;
+    expect(second.getSettings().gameSpeed).toBe(0.7);
+    expect(second.resetSettings().gameSpeed).toBe(1);
+  });
+
+  it('steps down a speed at a time and wraps back to full speed', async () => {
+    installMemoryStorage();
+    installWindow();
+    const { nextGameSpeed } = (await freshModules()).settings;
+    expect(nextGameSpeed(1)).toBe(0.85);
+    expect(nextGameSpeed(0.85)).toBe(0.7);
+    expect(nextGameSpeed(0.7)).toBe(1);
+    // A speed that is not one of the steps moves on from the nearest one.
+    expect(nextGameSpeed(0.9)).toBe(0.7);
   });
 });
 
@@ -163,7 +219,7 @@ describe('resetSettings', () => {
     const fn = vi.fn();
     settings.onSettingsChange(fn);
     const reset = settings.resetSettings();
-    expect(reset).toEqual({ volume: 0.8, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH });
+    expect(reset).toEqual({ volume: 0.8, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
     expect(fn).toHaveBeenCalledTimes(1);
   });
 });

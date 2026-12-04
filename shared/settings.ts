@@ -77,6 +77,23 @@ export function nextTouchScale(scale: number): number {
   return next > Math.round(TOUCH_SCALE_MAX * 10) ? TOUCH_SCALE_MIN : next / 10;
 }
 
+/**
+ * How fast games run, as a share of full speed. Anything below 1 is an assist for players who need
+ * more time to react, and a run played that way is kept off the records (shared/frame.ts).
+ */
+export const GAME_SPEEDS = [1, 0.85, 0.7] as const;
+export type GameSpeed = (typeof GAME_SPEEDS)[number];
+
+/** The game speed on offer that is closest to `value`, so a saved or typed number can never run a game faster than full speed or slower than the slowest. */
+export function toGameSpeed(value: number): GameSpeed {
+  return GAME_SPEEDS.reduce((best, speed) => (Math.abs(speed - value) < Math.abs(best - value) ? speed : best));
+}
+
+/** The next game speed for a menu that steps through them: one step slower, wrapping from the slowest back to full speed. */
+export function nextGameSpeed(speed: number): GameSpeed {
+  return GAME_SPEEDS[(GAME_SPEEDS.indexOf(toGameSpeed(speed)) + 1) % GAME_SPEEDS.length];
+}
+
 export interface Settings {
   /** Master volume, 0 to 1. */
   volume: number;
@@ -92,6 +109,8 @@ export interface Settings {
   /** Gamepads rumble on impacts (where the gamepad and the browser support it). */
   rumble: boolean;
   touch: TouchSettings;
+  /** Game speed assist: 1 is full speed, lower values slow every game down. */
+  gameSpeed: GameSpeed;
 }
 
 const KEY = 'settings';
@@ -107,6 +126,7 @@ function sanitize(raw: unknown): Partial<Settings> {
   if (typeof raw.reducedMotion === 'boolean') out.reducedMotion = raw.reducedMotion;
   if (typeof raw.rumble === 'boolean') out.rumble = raw.rumble;
   if (raw.palette === 'neon' || raw.palette === 'colorblind') out.palette = raw.palette;
+  if (typeof raw.gameSpeed === 'number' && Number.isFinite(raw.gameSpeed)) out.gameSpeed = toGameSpeed(raw.gameSpeed);
   if (isRecord(raw.bindings)) {
     const bindings: Settings['bindings'] = {};
     for (const action of REBINDABLE) {
@@ -162,6 +182,7 @@ function defaults(): Settings {
     padBindings: {},
     rumble: true,
     touch: { haptics: true, scale: 1, mirrored: false },
+    gameSpeed: 1,
   };
 }
 

@@ -172,3 +172,20 @@ describe('trophyLine', () => {
     expect(trophyLine(trophies('First', 'Second', 'Third'))).toBe('TROPHY: FIRST, SECOND +1 MORE');
   });
 });
+
+describe('speed assist', () => {
+  it('records nothing for a slowed run', async () => {
+    const scenes = await fresh();
+    const frame = await import('./frame');
+    frame.setGameSpeed(0.7);
+    frame.markRunStart();
+    expect(scenes.finishRun('snake', 100)).toEqual({ isRecord: false, rank: 0, earned: [] });
+    // The game-over screen gets the mark from endRun, and keeps the run off the day's result too.
+    expect(scenes.recordGameOver({ gameId: 'snake', score: 100, daily: '2026-12-04', assisted: true })).toEqual({ isRecord: false, rank: 0, earned: [], detail: scenes.ASSIST_LINE });
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '');
+    expect(keys.filter((key) => key.includes('daily') || key.includes('trophies'))).toEqual([]);
+    frame.setGameSpeed(1);
+    frame.markRunStart();
+    expect(scenes.finishRun('snake', 100)).toMatchObject({ isRecord: true, rank: 1 });
+  });
+});

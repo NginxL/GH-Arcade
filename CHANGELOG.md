@@ -16,12 +16,14 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Neon Crates plays your own levels: choose CUSTOM LEVEL on the level select and paste one in standard box-pushing notation. It says why a level is rejected, and keeps your best for each.
 - Neon Pinball has a second table, Cascade: pick Classic or Cascade on the menu. Cascade has sloping lanes and a diagonal run of bumpers. Both tables share one best score.
 - Neon Breakout has a level editor: pick EDITOR on the menu, paint bricks of 1 to 3 hits with mouse, touch, keyboard or gamepad, then play your level. Custom levels do not count for best scores or trophies.
+- Game speed assist: slow every game to 85% or 70% from Settings on the hub or a game's pause menu. A slowed run is marked as an assist run and sets no best scores, daily results or trophies.
 
 ### Changed
 
 - The clocks in Neon Mines, Neon Nonogram and Neon Match's Timed mode keep real time on a slow device. Before, they ran slow whenever the frame rate dropped below 20 frames a second.
 - Neon Nonogram's help says the clock starts with your first cell.
 - Neon Echo keeps a best score for Classic and for Blitz, which score on different scales. Neon Four's win trophies now need the normal or hard CPU, as in Pong and Tanks; trophies already earned are kept. Neon Glide hides BEST until you have one.
+- Neon Four's hard CPU thinks about ten times faster and spreads its thinking across frames, so slow phones no longer freeze during its turn.
 
 ### Fixed
 

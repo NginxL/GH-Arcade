@@ -96,6 +96,14 @@
             <span>Colorblind-friendly colors <small>A palette that stays distinct with color vision deficiencies</small></span>
           </label>
           <div id="swatches" class="swatches" aria-hidden="true"></div>
+          <label class="row">
+            <span>Game speed <small>Slows every game for more time to react. A slowed run is an assist run: it sets no best score, daily result or trophy.</small></span>
+            <select id="game-speed">
+              <option value="100">Full speed</option>
+              <option value="85">85%</option>
+              <option value="70">70%</option>
+            </select>
+          </label>
         </section>
 
         <section id="touch-settings" hidden>
@@ -154,7 +162,7 @@
         </section>
 
         <div class="panel-foot">
-          <p class="hint">Changes save automatically. Volume, sound, motion and colors can also be changed from a game's pause menu.</p>
+          <p class="hint">Changes save automatically. Volume, sound, motion, colors and game speed can also be changed from a game's pause menu.</p>
           <button id="reset-all" class="text-button" type="button">Reset all settings</button>
         </div>
       </div>
