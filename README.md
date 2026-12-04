@@ -418,7 +418,7 @@ startArcadeGame({ scenes: [MenuScene, GameScene, ArcadeGameOverScene] });
 | [`pwa.ts`](shared/pwa.ts) | Registers the service worker that makes every page work offline, and announces when the arcade is ready offline or has updated. |
 
 > [!NOTE]
-> Phaser is the default engine, but it's optional. A game is just an `index.html` with a script, so plain Canvas, Three.js or anything else Vite can bundle will work.
+> Phaser is the engine the scaffold, the shared toolkit and the tests are built around. The build itself only needs an `index.html` with a script, but the tests expect the scaffold's shape: a `<div id="game">` and `./main.ts` in `index.html`, and a `scenes/MenuScene.ts`. A game on another engine would have to keep those files or change the tests with it.
 
 <a id="how-it-works"></a>
 
@@ -458,7 +458,13 @@ GH-Arcade/
 │   ├── crates/             # Neon Crates (the levels as text grids in levels.ts)
 │   ├── match/              # Neon Match (board logic in rules.ts)
 │   ├── bubbles/            # Neon Bubbles (hex grid in grid.ts)
-│   └── tanks/              # Neon Tanks (terrain, ballistics and the CPU)
+│   ├── tanks/              # Neon Tanks (terrain, ballistics and the CPU)
+│   ├── circuit/            # Neon Circuit (board generation and power flow in board.ts)
+│   ├── four/               # Neon Four (board rules in board.ts, the CPU search in cpu.ts)
+│   ├── echo/               # Neon Echo (pattern, judging and timing in their own modules)
+│   ├── guard/              # Sky Guard (waves in waves.ts, blasts and hits in combat.ts)
+│   ├── nonogram/           # Neon Nonogram (puzzle generator and line solver)
+│   └── glide/              # Neon Glide (the cavern in cave.ts)
 ├── shared/                 # Toolkit shared by all games (controls, pause, touch, scenes, ui, ...)
 ├── public/                 # Favicon, app icons, hub thumbnails and the share image, copied as-is
 ├── build/                  # Shared page head tags (titles, link previews, CSP) and game-page HTML
@@ -480,7 +486,7 @@ Each game folder has the same shape: `index.html`, `main.ts` (boots Phaser), `co
 - **Shared Phaser chunk.** Phaser is about 340 KB gzipped. It's split into its own file so it downloads once and is cached for every game.
 - **Procedural art and audio.** Games draw their graphics in code and synthesize their sounds, so each game adds only a few KB on top of Phaser.
 - **One input layer.** Games ask `ArcadeControls` about actions ("left", "action") instead of keys, so keyboard, gamepad and touch all work without per-game plumbing.
-- **Rules separate from rendering where it pays off.** Neon Stack's rules are pure functions in `logic.ts`, which keeps rotation, wall kicks and line clears easy to test. Snake, Maze, Runner, Hop and Pong keep theirs in Phaser-free modules too (`logic.ts`, `chase.ts`, `rules.ts`), and so does every newer game: Lander's physics, the Mines board, Golf's ball and holes, the Crates rules, the Match board, the Bubbles hex grid and the Tanks terrain, shells and CPU are all tested without Phaser.
+- **Rules separate from rendering where it pays off.** Neon Stack's rules are pure functions in `logic.ts`, which keeps rotation, wall kicks and line clears easy to test. Snake, Maze, Runner, Hop and Pong keep theirs in Phaser-free modules too (`logic.ts`, `chase.ts`, `rules.ts`), and so does every newer game: Lander's physics, the Mines board, Golf's ball and holes, the Crates rules, the Match board, the Bubbles hex grid the Tanks terrain, shells and CPU, and the rules of the six newest games (Circuit, Four, Echo, Sky Guard, Nonogram, Glide) are all tested without Phaser.
 - **Offline first.** Everything is precached at build time, and all pages share one font stylesheet so a single visit caches it for every game.
 
 </details>

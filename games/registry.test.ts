@@ -85,3 +85,11 @@ describe('daily challenge tag', () => {
     expect(tagged).toEqual(offering);
   });
 });
+
+describe('README project layout', () => {
+  it('lists every game folder', () => {
+    const readme = readFileSync(resolve(gamesDir, '..', 'README.md'), 'utf8');
+    const missing = games.filter((g) => !readme.includes(`── ${g.slug}/`)).map((g) => g.slug);
+    expect(missing).toEqual([]);
+  });
+});
