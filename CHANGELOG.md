@@ -29,6 +29,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - A backup no longer includes a saved value a restore would refuse, which made the whole file unusable. A damaged key binding in saved settings falls back to the default key.
 - A shared daily link is good for the visit it opened: after a run from it, choosing DAILY on the menu plays today's challenge instead of the linked day again.
 - Hub: the Trophies count and the cards update when progress changes in a game you return from or in another tab.
+- Restoring or merging a backup refuses a file far too large to be one, instead of freezing the page while reading it.
 
 ## 2026-12-03
 

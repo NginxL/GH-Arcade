@@ -3,6 +3,9 @@ import { exportBackup, importBackup, mergeBackup } from '../../shared/backup';
 import { persistenceState } from '../../shared/storage';
 import { askToConfirm } from './confirm';
 
+/** The largest file the restore will read: far more than any backup, far less than would stall the page. */
+const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+
 /**
  * Wires up the "Your data" section of the settings dialog: download a backup of everything saved
  * on this device, restore one (replacing what is here), merge one in, or clear the best scores.
@@ -52,6 +55,11 @@ export function initDataPanel(): void {
     // Clear the input so choosing the same file again still fires a change event.
     fileInput.value = '';
     if (!file) return;
+    // A real backup is a few kilobytes. Reading a huge file by mistake would freeze the page while it is parsed.
+    if (file.size > MAX_BACKUP_BYTES) {
+      say('That file is too big to be a GH Arcade backup. Nothing was changed.');
+      return;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(await file.text());
