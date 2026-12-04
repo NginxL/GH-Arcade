@@ -101,6 +101,7 @@ describe('gamepad buttons', () => {
   it('reports a held button as just pressed once', async () => {
     const { controls, pads, frame } = await setup();
     pads.push(fakePad(0));
+    frame();
     pads[0].buttons[0].pressed = true;
     frame();
     expect(controls.justPressed('action')).toBe(true);
@@ -108,6 +109,21 @@ describe('gamepad buttons', () => {
     frame();
     expect(controls.justPressed('action')).toBe(false);
     expect(controls.isDown('action')).toBe(true);
+  });
+
+  it('does not count a button already held on the first frame as a press', async () => {
+    // The A press that picked RESTART or MAIN MENU is still down when the next scene makes its controls.
+    const { controls, pads, frame } = await setup();
+    pads.push(fakePad(0));
+    pads[0].buttons[0].pressed = true;
+    frame();
+    expect(controls.justPressed('action')).toBe(false);
+    expect(controls.isDown('action')).toBe(true);
+    pads[0].buttons[0].pressed = false;
+    frame();
+    pads[0].buttons[0].pressed = true;
+    frame();
+    expect(controls.justPressed('action')).toBe(true);
   });
 
   it('gives each seat its own pad, by connection order', async () => {
@@ -219,6 +235,7 @@ describe('axes', () => {
   it('treats a stick pushed far enough as a direction press, and virtual buttons as held', async () => {
     const { controls, pads, frame } = await setup();
     pads.push(fakePad(0));
+    frame();
     pads[0].leftStick.x = -0.7;
     frame();
     expect(controls.isDown('left')).toBe(true);

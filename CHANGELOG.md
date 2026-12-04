@@ -8,6 +8,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 
 - Neon Stack: tapping soft drop no longer plunges the piece many rows. Before, the first frame of a soft drop spent the gravity time saved up since the last row, which at low levels could carry the piece to the floor.
 - Neon Pong: a ball at top speed no longer passes through a paddle on a slow frame.
+- Gamepad: a button still held when a new screen opens no longer counts as a fresh press. Choosing MAIN MENU from the pause menu with A now stays on the menu, RESTART no longer starts the run with a jump or a shot, and Neon Four no longer drops a disc you did not aim.
 
 ## 2026-12-03
 

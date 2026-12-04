@@ -58,6 +58,8 @@ export class ArcadeControls<Extra extends string = never> {
 
   private down = new Set<string>();
   private prevNonKey = new Set<string>();
+  /** False until the first refresh, which only records what is already held (see `refresh`). */
+  private primed = false;
   private pressed = new Set<string>();
   private latched = new Set<string>();
   /** The pad found for this frame, and whether it has been looked up yet (see `pad`). */
@@ -243,7 +245,10 @@ export class ArcadeControls<Extra extends string = never> {
     }
     // Edge detection: keyboard presses come from latched events, everything else from frame-to-frame state.
     const pressed = new Set(this.latched);
-    for (const name of nonKeyDown) if (!this.prevNonKey.has(name)) pressed.add(name);
+    // A button, stick or touch button already held when these controls were made (the press that
+    // picked RESTART or MAIN MENU in the scene before) is not a new press here.
+    if (this.primed) for (const name of nonKeyDown) if (!this.prevNonKey.has(name)) pressed.add(name);
+    this.primed = true;
     this.latched.clear();
     this.prevNonKey = nonKeyDown;
     this.down = down;
