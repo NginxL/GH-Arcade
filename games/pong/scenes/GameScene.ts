@@ -17,7 +17,7 @@ import {
   TOP,
   WIDTH,
 } from '../config';
-import { bounceOffPaddle, cpuAimError, cpuMove, matchScore, touchesPaddle } from '../rules';
+import { ballSteps, bounceOffPaddle, cpuAimError, cpuMove, matchScore, touchesPaddle } from '../rules';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
@@ -198,6 +198,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private moveBall(dt: number): void {
+    // In small steps, so a fast ball on a slow frame still meets the paddle (see ballSteps).
+    const steps = ballSteps(this.ball.vx, dt);
+    for (let i = 0; i < steps && this.live && !this.over; i++) this.stepBall(dt / steps);
+  }
+
+  private stepBall(dt: number): void {
     const b = this.ball;
     b.x += b.vx * dt;
     b.y += b.vy * dt;

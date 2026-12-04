@@ -73,6 +73,17 @@ export function cpuAimError(ballSpeed: number, roll: number, cpu: CpuProfile = C
   return roll * cpu.error * Math.min(ballSpeed / SERVE_SPEED, 1.8);
 }
 
+/** The furthest the ball may travel sideways in one step of its move, well inside a paddle's hit band. */
+export const BALL_STEP = 8;
+
+/**
+ * How many equal steps to split a frame's ball move into, so a fast ball on a long frame is tested
+ * against the paddles every few pixels and cannot jump from in front of one to behind it.
+ */
+export function ballSteps(vx: number, dt: number): number {
+  return Math.max(1, Math.ceil((Math.abs(vx) * dt) / BALL_STEP));
+}
+
 /** True when the ball, travelling toward the paddle, has reached its face without already being past it. */
 export function touchesPaddle(b: Ball, p: PaddleCore): boolean {
   const half = BALL_SIZE / 2;

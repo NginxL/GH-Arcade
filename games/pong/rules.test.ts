@@ -16,7 +16,7 @@ import {
   TOP,
   WIDTH,
 } from './config';
-import { type Ball, bounceOffPaddle, cpuAimError, cpuMove, matchScore, type PaddleCore, predictY, touchesPaddle } from './rules';
+import { type Ball, ballSteps, bounceOffPaddle, cpuAimError, cpuMove, matchScore, type PaddleCore, predictY, touchesPaddle } from './rules';
 
 const { speed: CPU_SPEED, error: CPU_ERROR, react: CPU_REACT } = CPU_PROFILES.normal;
 const LEVELS = Object.keys(CPU_PROFILES) as CpuLevel[];
@@ -220,5 +220,30 @@ describe('matchScore', () => {
     expect(matchScore(POINTS_TO_WIN, 0, true)).toBe(POINTS_TO_WIN * 100 + 500 + POINTS_TO_WIN * 100);
     expect(matchScore(POINTS_TO_WIN, POINTS_TO_WIN - 1, true)).toBe(POINTS_TO_WIN * 100 + 600);
     expect(matchScore(POINTS_TO_WIN, 0, true)).toBeGreaterThan(matchScore(POINTS_TO_WIN, 3, true));
+  });
+});
+
+describe('ballSteps', () => {
+  it('is one step for a slow ball on a short frame', () => {
+    expect(ballSteps(SERVE_SPEED, 0.001)).toBe(1);
+    expect(ballSteps(0, 0.05)).toBe(1);
+  });
+
+  it.each([
+    ['right', right(), 1],
+    ['left', left(), -1],
+  ] as const)('lets a top-speed ball on a 50 ms frame meet the %s paddle', (_name, p, side) => {
+    const dt = 0.05;
+    // Start just short of the hit band, heading straight at the middle of the paddle.
+    const b = ball({ x: p.x - side * (PADDLE_W / 2 + BALL_SIZE / 2 + 2), vx: side * MAX_SPEED, speed: MAX_SPEED });
+    // Sampled once at the end of the frame, the ball is already behind the paddle: the old miss.
+    expect(touchesPaddle({ ...b, x: b.x + b.vx * dt }, p)).toBe(false);
+    const steps = ballSteps(b.vx, dt);
+    let hit = false;
+    for (let i = 0; i < steps && !hit; i++) {
+      b.x += (b.vx * dt) / steps;
+      hit = touchesPaddle(b, p);
+    }
+    expect(hit).toBe(true);
   });
 });
