@@ -269,9 +269,10 @@ export function recordRun(game: string, runScore?: number): { isRecord: boolean;
   stats.totalScore += score;
   stats.lastPlayed = Date.now();
   save.games[game] = stats;
-  persist();
+  // Counted before the write, so one save carries the whole run.
   const plays: CounterOf<typeof ARCADE_TROPHIES> = 'arcade.plays';
   addCounter(plays);
+  persist();
   // A game can have stats without a play (a best score kept through a reset), so count plays, not entries.
   const everyGame: ArcadeTrophyId = 'arcade.all';
   if (GAME_SLUGS.every((slug) => (save.games[slug]?.plays ?? 0) > 0)) unlock(everyGame);

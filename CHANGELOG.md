@@ -16,6 +16,8 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Neon Golf: wall bounces make their sound and rumble from the first stroke of every hole, not only the first hole.
 - Neon Mines: a number you open shows at once, even while an earlier flood is still playing out.
 - Neon Breakout: the paddle no longer stays squashed when two balls hit it close together.
+- Merging a backup unlocks Trophy Case when the two saves hold ten trophies between them.
+- A backup no longer includes a saved value a restore would refuse, which made the whole file unusable. A damaged key binding in saved settings falls back to the default key.
 
 ## 2026-12-03
 

@@ -55,7 +55,10 @@ export function exportBackup(): Backup {
   try {
     for (const key of savedKeys()) {
       try {
-        data[key] = JSON.parse(localStorage.getItem(PREFIX + key) ?? 'null');
+        const value: unknown = JSON.parse(localStorage.getItem(PREFIX + key) ?? 'null');
+        // Only what a restore accepts: one stray key (left by an older version, say) would otherwise
+        // make the whole file unusable.
+        if (problemWith(key, value) === null) data[key] = value;
       } catch {
         /* skip a value that is not valid JSON; it could not be loaded anyway */
       }
@@ -154,6 +157,10 @@ const numbers = numberMap;
 /** Every key of two saved sections, each once. */
 const keysOf = (a: unknown, b: unknown): string[] => [...new Set([...Object.keys(isRecord(a) ? a : {}), ...Object.keys(isRecord(b) ? b : {})])];
 
+/** The arcade-wide trophy for unlocking ten others, as shared/achievements.ts awards it. */
+const TROPHY_CASE = 'arcade.case';
+const TROPHY_CASE_NEEDS = 10;
+
 /**
  * Combines two trophies saves (see Save in shared/achievements.ts) so that nothing is lost and
  * merging the same backup again changes nothing:
@@ -171,6 +178,9 @@ function mergeTrophies(here: unknown, there: unknown): Record<string, unknown> {
   const unlockedB = numbers(b.unlocked);
   const unlocked: Record<string, number> = { ...unlockedB, ...unlockedA };
   for (const id of Object.keys(unlocked)) if (id in unlockedA && id in unlockedB) unlocked[id] = Math.min(unlockedA[id], unlockedB[id]);
+  // Ten trophies between the two saves earn Trophy Case, even if neither side had ten by itself:
+  // the game only checks that rule at the moment a trophy is unlocked.
+  if (!(TROPHY_CASE in unlocked) && Object.keys(unlocked).length >= TROPHY_CASE_NEEDS) unlocked[TROPHY_CASE] = Date.now();
 
   const countersA = numbers(a.counters);
   const countersB = numbers(b.counters);

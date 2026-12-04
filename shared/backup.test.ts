@@ -142,6 +142,17 @@ describe('the hub tag filter in a backup', () => {
   });
 });
 
+describe('exportBackup and stray keys', () => {
+  it('leaves out a key a restore would refuse, so the file stays usable', () => {
+    const storage = installMemoryStorage({ ...saved, 'gh-arcade:left-by-an-old-version': '"x"', 'gh-arcade:snake:highscore': '"not a score"' });
+    const backup = JSON.parse(JSON.stringify(exportBackup()));
+    expect(Object.keys(backup.data)).not.toContain('left-by-an-old-version');
+    expect(Object.keys(backup.data)).not.toContain('snake:highscore');
+    storage.clear();
+    expect(importBackup(backup).ok).toBe(true);
+  });
+});
+
 describe('mergeBackup', () => {
   const trophies = (storage: { data: Map<string, string> }) => JSON.parse(storage.data.get('gh-arcade:trophies')!);
 
@@ -164,6 +175,20 @@ describe('mergeBackup', () => {
     const storage = installMemoryStorage({ 'gh-arcade:trophies': JSON.stringify(here) });
     expect(mergeBackup(file({ trophies: there })).ok).toBe(true);
     expect(trophies(storage).unlocked).toEqual({ 'snake.bonus': 200, 'stack.lines': 900, 'runner.coins': 700 });
+  });
+
+  it('unlocks Trophy Case when the two saves hold ten trophies between them', () => {
+    const ids = (from: number, to: number) => Object.fromEntries(Array.from({ length: to - from }, (_, i) => [`game${from + i}.trophy`, 100 + from + i]));
+    const storage = installMemoryStorage({ 'gh-arcade:trophies': JSON.stringify({ version: 1, unlocked: ids(0, 6), counters: {}, games: {} }) });
+    expect(mergeBackup(file({ trophies: { version: 1, unlocked: ids(6, 10), counters: {}, games: {} } })).ok).toBe(true);
+    expect(Object.keys(trophies(storage).unlocked)).toHaveLength(11);
+    expect(trophies(storage).unlocked['arcade.case']).toBeTypeOf('number');
+  });
+
+  it('does not unlock Trophy Case below ten trophies', () => {
+    const storage = installMemoryStorage({ 'gh-arcade:trophies': JSON.stringify(here) });
+    mergeBackup(file({ trophies: there }));
+    expect(trophies(storage).unlocked['arcade.case']).toBeUndefined();
   });
 
   it('takes the higher value for bests, plays, totals, counters and last played', () => {

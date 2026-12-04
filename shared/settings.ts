@@ -45,6 +45,9 @@ export interface PadBinding {
 
 /** Highest gamepad button index a binding may use; standard pads have 17 buttons. */
 const MAX_PAD_BUTTON = 31;
+/** The highest `KeyboardEvent.keyCode` a key can have, and room for the longest key name shown for it. */
+const MAX_KEY_CODE = 255;
+const MAX_KEY_LABEL = 24;
 
 export interface KeyBinding {
   /** KeyboardEvent.keyCode, which Phaser uses for its keys. */
@@ -108,8 +111,9 @@ function sanitize(raw: unknown): Partial<Settings> {
     const bindings: Settings['bindings'] = {};
     for (const action of REBINDABLE) {
       const b = raw.bindings[action];
-      if (isRecord(b) && typeof b.code === 'number' && Number.isFinite(b.code) && typeof b.label === 'string') {
-        bindings[action] = { code: b.code, label: b.label };
+      // A key code is a small whole number; anything else (a hand-edited save, a damaged backup) keeps the default key.
+      if (isRecord(b) && Number.isInteger(b.code) && (b.code as number) > 0 && (b.code as number) <= MAX_KEY_CODE && typeof b.label === 'string') {
+        bindings[action] = { code: b.code as number, label: b.label.slice(0, MAX_KEY_LABEL) };
       }
     }
     out.bindings = bindings;

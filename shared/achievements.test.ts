@@ -154,6 +154,12 @@ describe('recordRun', () => {
     expect(a.getCounter('arcade.plays')).toBe(3);
   });
 
+  it('saves the play count in the same write as the run', async () => {
+    const { a, storage } = await fresh();
+    a.recordRun('snake', 100);
+    expect(JSON.parse(storage.data.get('gh-arcade:trophies')!).counters['arcade.plays']).toBe(1);
+  });
+
   it('keeps matches without a score out of the average', async () => {
     const { a, storage } = await fresh();
     a.recordRun('snake', 100);

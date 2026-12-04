@@ -50,6 +50,14 @@ describe('loading', () => {
     const { settings } = await freshModules();
     expect(settings.getSettings().bindings).toEqual({ action: { code: 75, label: 'K' } });
   });
+
+  it('drops a key code that no key can have, and trims an overlong label', async () => {
+    const bindings = { action: { code: 1e9, label: 'K' }, left: { code: 37.5, label: 'L' }, right: { code: -3, label: 'R' }, up: { code: 87, label: 'W'.repeat(200) } };
+    installMemoryStorage({ [KEY]: JSON.stringify({ bindings }) });
+    installWindow();
+    const { settings } = await freshModules();
+    expect(settings.getSettings().bindings).toEqual({ up: { code: 87, label: 'W'.repeat(24) } });
+  });
 });
 
 describe('touch settings', () => {
