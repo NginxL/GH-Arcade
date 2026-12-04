@@ -85,3 +85,5 @@ export const PX_PER_METRE = 10;
 export const HUD_REFRESH_MS = 100;
 /** Gap between two engine ticks while thrusting. */
 export const ENGINE_TICK_MS = 85;
+/** How long the crash plays before the game-over screen. */
+export const END_DELAY_MS = 1300;

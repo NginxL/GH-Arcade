@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { haloTexture,markTexture, padTexture, rimTexture } from '../art';
+import { loadBests, recordModeScore, runDetail } from '../best';
 import {
   CENTER_X,
   CENTER_Y,
@@ -26,7 +27,7 @@ import { padAt, padCenter } from '../layout';
 import { clearBonus, perfectBonus, stepPoints } from '../scoring';
 import { sequenceForRound } from '../sequence';
 import { isPerfect, litMs, perfectBudgetMs, playbackAt, stepMs } from '../timing';
-import { getHighScore, trophiesFor } from '../../../shared/achievements';
+import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameMs } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
@@ -204,7 +205,8 @@ export class GameScene extends Phaser.Scene {
     if (this.daily) dailyHudLabel(this, CENTER_X, 12, GAME_ID, this.daily, { align: 'center' });
     else {
       this.add.text(CENTER_X, 12, this.rules.label, { ...HUD_LABEL_STYLE, color: hex(NEON.yellow) }).setOrigin(0.5, 0);
-      const best = getHighScore(GAME_ID);
+      // The mode's own best: Blitz pays double, so the arcade's single best could be out of a mode's reach.
+      const best = loadBests()[this.mode];
       if (best > 0) this.add.text(CENTER_X, 28, `BEST ${best.toLocaleString()}`, HUD_LABEL_STYLE).setOrigin(0.5, 0);
     }
 
@@ -379,12 +381,10 @@ export class GameScene extends Phaser.Scene {
       this.flashPad(expected, 650);
       this.playNote(expected, 0.4);
     });
-    const perfects = this.perfects > 0 ? `   ${this.perfects} PERFECT` : '';
-    endRun(
-      this,
-      { gameId: GAME_ID, score: this.score, detail: `${this.rules.label}   ROUND ${this.run.round}${perfects}`, ...dailyOutcome(this.daily) },
-      GAME_OVER_DELAY_MS,
-    );
+    // A daily run is recorded as the day's result by the game-over screen, not as a Classic best.
+    const newBest = !this.daily && recordModeScore(this.mode, this.score);
+    const detail = runDetail(this.rules.label, newBest, this.run.round, this.perfects);
+    endRun(this, { gameId: GAME_ID, score: this.score, detail, ...dailyOutcome(this.daily) }, GAME_OVER_DELAY_MS);
   }
 
   // ---------------------------------------------------------------- feedback

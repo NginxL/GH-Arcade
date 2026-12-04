@@ -27,12 +27,11 @@ import {
   PANEL_X,
   ROWS,
   STREAK_KEY,
-  TROPHY_LEVELS,
   TURN_GAP_MS,
   WIDTH,
 } from '../config';
 import { chooseMove } from '../cpu';
-import { drawPoints, firstMover, matchWinner, readBestRun, runDetail, winPoints } from '../scoring';
+import { drawPoints, earnsTrophies, firstMover, matchWinner, readBestRun, runDetail, winPoints } from '../scoring';
 import type { TROPHIES } from '../trophies';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
@@ -419,11 +418,11 @@ export class GameScene extends Phaser.Scene {
       const points = winPoints(this.cpuLevel, this.moves[0]);
       this.score += points;
       const runWins = this.wins[0];
-      unlock('four.win');
-      if (this.cpuLevel === 'hard') unlock('four.hard');
-      addCounter('four.wins');
-      // Wins against the easy CPU score, but do not count as a streak.
-      if (TROPHY_LEVELS.includes(this.cpuLevel)) {
+      // Wins against the easy CPU score, but earn no trophy and do not count as a streak (TROPHY_LEVELS).
+      if (earnsTrophies(this.cpuLevel)) {
+        unlock('four.win');
+        if (this.cpuLevel === 'hard') unlock('four.hard');
+        addCounter('four.wins');
         reach('four.streak', runWins);
         if (runWins > this.bestRun) {
           this.bestRun = runWins;

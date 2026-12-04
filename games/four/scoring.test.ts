@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DRAW_POINTS, LEVEL_MULT, MATCH_WINS, QUICK_BONUS, WIN_POINTS } from './config';
-import { DISCS_EACH, drawPoints, firstMover, matchWinner, readBestRun, runDetail, winPoints } from './scoring';
+import { DISCS_EACH, drawPoints, earnsTrophies, firstMover, matchWinner, readBestRun, runDetail, winPoints } from './scoring';
 
 describe('scoring', () => {
   it('gives each side half the board', () => {
@@ -35,6 +35,12 @@ describe('scoring', () => {
 });
 
 describe('run bookkeeping', () => {
+  it('counts wins towards trophies at normal strength and harder, not on easy', () => {
+    expect(earnsTrophies('easy')).toBe(false);
+    expect(earnsTrophies('normal')).toBe(true);
+    expect(earnsTrophies('hard')).toBe(true);
+  });
+
   it('alternates who moves first', () => {
     expect([0, 1, 2, 3].map((g) => firstMover(g))).toEqual([1, 2, 1, 2]);
     expect([0, 1, 2].map((g) => firstMover(g, 2))).toEqual([2, 1, 2]);

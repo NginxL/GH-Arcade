@@ -110,3 +110,5 @@ export const REBUILD_EVERY = 4000;
 /** Seconds the wave-clear tally stays up, and the pause before a wave's first threat. */
 export const TALLY_SECONDS = 3.2;
 export const WAVE_LEAD_SECONDS = 1.2;
+/** How long the last dome burns before the game-over screen. */
+export const END_DELAY_MS = 1800;

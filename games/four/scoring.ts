@@ -1,5 +1,5 @@
 import type { Player } from './board';
-import { COLS, type CpuLevel, DRAW_POINTS, LEVEL_MULT, MATCH_WINS, QUICK_BONUS, ROWS, WIN_POINTS } from './config';
+import { COLS, type CpuLevel, DRAW_POINTS, LEVEL_MULT, MATCH_WINS, QUICK_BONUS, ROWS, TROPHY_LEVELS, WIN_POINTS } from './config';
 
 /** Scoring and the bookkeeping around a run of games, with no Phaser. */
 
@@ -18,6 +18,11 @@ export function winPoints(level: CpuLevel, playerMoves: number): number {
 /** Points for a drawn game against the CPU. */
 export function drawPoints(level: CpuLevel): number {
   return DRAW_POINTS * LEVEL_MULT[level];
+}
+
+/** Whether a win against this CPU counts towards trophies and the best run: not on easy, as in Pong and Tanks. */
+export function earnsTrophies(level: CpuLevel): boolean {
+  return TROPHY_LEVELS.includes(level);
 }
 
 /** Who moves first in game number `game` (counted from 0) when `starter` opened the first: the two take turns. */

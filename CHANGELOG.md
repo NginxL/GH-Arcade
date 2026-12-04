@@ -13,6 +13,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 
 - The clocks in Neon Mines, Neon Nonogram and Neon Match's Timed mode keep real time on a slow device. Before, they ran slow whenever the frame rate dropped below 20 frames a second.
 - Neon Nonogram's help says the clock starts with your first cell.
+- Neon Echo keeps a best score for Classic and for Blitz, which score on different scales. Neon Four's win trophies now need the normal or hard CPU, as in Pong and Tanks; trophies already earned are kept. Neon Glide hides BEST until you have one.
 
 ### Fixed
 

@@ -70,7 +70,7 @@ export const LEVEL_MULT: Record<CpuLevel, number> = { easy: 1, normal: 2, hard: 
 /** Two players: the first to this many game wins takes the match. */
 export const MATCH_WINS = 3;
 
-/** Wins against the easy CPU score, but do not count towards the streak trophy (TROPHY_LEVELS). */
+/** Wins against the easy CPU score, but earn no trophy and do not count towards the best run (TROPHY_LEVELS). */
 export { type CpuLevel, TROPHY_LEVELS };
 
 /** Saved best vs-CPU run, in games won (shared/storage.ts adds the arcade prefix). */

@@ -8,6 +8,7 @@ import {
   DOME_BONUS,
   DOME_COUNT,
   DOME_XS,
+  END_DELAY_MS,
   FIRE_COOLDOWN,
   GAME_ID,
   GROUND_Y,
@@ -498,7 +499,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.over = true;
     this.tallyText.setVisible(false);
-    endRun(this, { gameId: GAME_ID, score: this.score, detail: `REACHED WAVE ${this.wave}`, ...dailyOutcome(this.daily) }, 1800);
+    endRun(this, { gameId: GAME_ID, score: this.score, detail: `REACHED WAVE ${this.wave}`, ...dailyOutcome(this.daily) }, END_DELAY_MS);
   }
 
   private updatePhase(dt: number): void {

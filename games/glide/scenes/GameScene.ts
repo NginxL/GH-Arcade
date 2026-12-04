@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Cave, gateTop, speedAtDistance, START_Y } from '../cave';
 import {
+  END_DELAY_MS,
   ENGINE_TICK_MS,
   GAME_ID,
   GLIDER_RADIUS,
@@ -128,9 +129,10 @@ export class GameScene extends Phaser.Scene {
     this.scoreText = this.add.text(WIDTH / 2, 22, '0', HUD_STYLE).setOrigin(0.5).setDepth(100);
     this.distText = this.add.text(20, 22, '0m', { ...HUD_STYLE, fontSize: '12px' }).setOrigin(0, 0.5).setDepth(100);
     this.multText = this.add.text(WIDTH - 20, 20, 'x1', { ...HUD_STYLE, color: hex(NEON.yellow) }).setOrigin(1, 0.5).setDepth(100);
-    // Under the score: the best score, or the daily challenge's label.
+    // Under the score: the best score once there is one, or the daily challenge's label.
+    const best = getHighScore(GAME_ID);
     if (this.daily) dailyHudLabel(this, WIDTH / 2, 38, GAME_ID, this.daily, { align: 'center', depth: 100 });
-    else this.add.text(WIDTH / 2, 44, `BEST ${getHighScore(GAME_ID).toLocaleString()}`, HUD_LABEL_STYLE).setOrigin(0.5).setDepth(100);
+    else if (best > 0) this.add.text(WIDTH / 2, 44, `BEST ${best.toLocaleString()}`, HUD_LABEL_STYLE).setOrigin(0.5).setDepth(100);
     this.hint = neonText(this, WIDTH / 2, START_Y - 96, 'HOLD TO THRUST   RELEASE TO SINK', 12, NEON.white).setDepth(100);
     this.tweens.add({ targets: this.hint, alpha: 0, delay: 2600, duration: 800 });
 
@@ -275,7 +277,7 @@ export class GameScene extends Phaser.Scene {
     this.updateHud();
     const metres = metresFlown(this.scroll);
     const detail = `${metres}m   ${this.tally.orbs} ORBS   BEST x${this.tally.bestMultiplier}`;
-    endRun(this, { gameId: GAME_ID, score: this.score, detail, ...dailyOutcome(this.daily) }, 1300);
+    endRun(this, { gameId: GAME_ID, score: this.score, detail, ...dailyOutcome(this.daily) }, END_DELAY_MS);
   }
 
   private updateHud(): void {
