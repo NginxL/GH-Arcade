@@ -193,13 +193,14 @@ export class GameScene extends Phaser.Scene {
     // Each wave has its own sequence, so how long a wave took never changes the next one.
     const dice = this.dice(`wave:${this.wave}`);
     for (let i = 0; i < this.waveRocks; i++) {
-      // Spawn on the edges, away from the ship.
-      let x: number;
-      let y: number;
-      do {
-        x = dice.between(0, WIDTH);
-        y = dice.between(0, HEIGHT);
-      } while (Phaser.Math.Distance.Between(x, y, this.ship.x, this.ship.y) < 220);
+      // Away from the ship. A spot too close moves half the field over instead of being drawn again,
+      // so every rock takes the same number of draws and a Daily wave stays in step for everyone.
+      let x = dice.between(0, WIDTH);
+      let y = dice.between(0, HEIGHT);
+      if (Phaser.Math.Distance.Between(x, y, this.ship.x, this.ship.y) < 220) {
+        x = (x + WIDTH / 2) % WIDTH;
+        y = (y + HEIGHT / 2) % HEIGHT;
+      }
       this.addRock(x, y, 3, dice);
     }
     this.waveClearing = false;

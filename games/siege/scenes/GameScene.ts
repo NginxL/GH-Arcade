@@ -154,6 +154,9 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.wave = 1;
     this.elapsed = 0;
+    // Reset with the run: a leftover from the last run would shift a Daily's first shot.
+    this.fireTimer = ENEMY_FIRE_MS;
+    this.marchNote = 0;
     this.over = false;
     this.clearing = false;
     this.touchX = null;
@@ -333,6 +336,7 @@ export class GameScene extends Phaser.Scene {
     for (const ship of this.ships) {
       const s = ship.shot;
       if (!s) continue;
+      const fromY = s.y;
       s.y -= PLAYER_BULLET_SPEED * dt;
       if (s.y < 30) {
         ship.shot = null;
@@ -352,7 +356,7 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       // Shields.
-      if (this.hitShield(s.x, s.y)) {
+      if (this.hitShieldBetween(s.x, fromY, s.y)) {
         ship.shot = null;
         continue;
       }
@@ -448,10 +452,11 @@ export class GameScene extends Phaser.Scene {
     const speed = ENEMY_BULLET_SPEED + Math.min(this.wave - 1, 8) * 15;
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const e = this.enemyShots[i];
+      const fromY = e.y;
       e.y += speed * dt;
       e.phase += dt * 20;
       let gone = e.y > HEIGHT;
-      if (!gone && this.hitShield(e.x, e.y)) gone = true;
+      if (!gone && this.hitShieldBetween(e.x, fromY, e.y)) gone = true;
       if (!gone) {
         const ship = this.ships.find((s) => s.active && this.elapsed >= s.invulnerableUntil && Math.abs(s.img.x - e.x) < 18 && Math.abs(PLAYER_Y - e.y) < 12);
         if (ship) {
@@ -502,6 +507,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- shields
+
+  /**
+   * Tests a shot's whole move this frame, a shield cell at a time from where it was to where it is,
+   * so a fast shot on a slow frame cannot step over the last thin rows of a shield.
+   */
+  private hitShieldBetween(x: number, fromY: number, toY: number): boolean {
+    const steps = Math.max(1, Math.ceil(Math.abs(toY - fromY) / SHIELD_CELL));
+    for (let i = 1; i <= steps; i++) {
+      if (this.hitShield(x, fromY + ((toY - fromY) * i) / steps)) return true;
+    }
+    return false;
+  }
 
   /** If (x, y) hits a shield cell, blast a small crater around it and return true. */
   private hitShield(x: number, y: number): boolean {
@@ -570,6 +587,8 @@ export class GameScene extends Phaser.Scene {
   private endGame(detail: string): void {
     if (this.over) return;
     this.over = true;
+    // A shot still in flight would score after the total has been handed over.
+    for (const ship of this.ships) ship.shot = null;
     endRun(this, { gameId: GAME_ID, score: this.score, detail, ...dailyOutcome(this.daily) }, 1800);
   }
 
