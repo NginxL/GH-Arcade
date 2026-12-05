@@ -44,6 +44,8 @@ export class MenuScene extends Phaser.Scene {
       help: `Move: ${helpKeys(['left', 'right'], '← →')} / drag    Rotate: ↑ X Z / tap    Hard drop: Space / flick up\nHold: C / Shift    Gamepad: d-pad, A B rotate, Y hold, up drops    Pause: ${helpKeys('pause', 'P')} / Start`,
       // Daily: the same piece order for everyone on a given (UTC) date, with its own best score.
       modes: DAILY_MODES,
+      // Two players take a run each on one device, and the higher score wins.
+      turns: true,
     });
   }
 }

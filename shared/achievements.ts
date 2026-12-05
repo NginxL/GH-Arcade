@@ -5,6 +5,7 @@ import { arcadeDailyStreak, DAILY_TAG, dailiesPlayed } from './rng';
 import { normaliseTop, numberMap, TOP_SIZE, type TopScore } from './saved-shapes';
 import { isRecord, loadJSON, onExternalChange, removeJSON, saveJSON, savedNumber, STORAGE_PREFIX } from './storage';
 import type { Trophy, TrophyDef } from './trophy-types';
+import { isTurnRun } from './turns';
 
 /**
  * Trophies and per-game stats, saved on this device. No Phaser here, so the hub can list them.
@@ -184,6 +185,8 @@ export function unlockedAt(id: string): number | undefined {
 export function unlock(id: string): boolean {
   // No trophies in a run slowed by the speed assist (see runAssisted in frame.ts).
   if (runAssisted()) return false;
+  // Nor in a run of the two-player TURNS mode (see isTurnRun in turns.ts).
+  if (isTurnRun()) return false;
   const trophy = TROPHIES.find((t) => t.id === id);
   if (!trophy || isUnlocked(id)) return false;
   save.unlocked[id] = Date.now();
@@ -226,7 +229,7 @@ export function reach(id: string, value: number): boolean {
  */
 export function addCounter(counter: string, amount = 1): number {
   // Nor does such a run add to a running total.
-  if (runAssisted()) return save.counters[counter] ?? 0;
+  if (runAssisted() || isTurnRun()) return save.counters[counter] ?? 0;
   const total = (save.counters[counter] ?? 0) + amount;
   save.counters[counter] = total;
   pending[counter] = (pending[counter] ?? 0) + amount;

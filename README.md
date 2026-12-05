@@ -35,7 +35,7 @@ No accounts. No ads. Keyboard, touch or gamepad, solo or with a friend. Install 
 
 ## Games
 
-<p align="center"><b>23 games</b> · <b>17</b> with a daily challenge · <b>6</b> with modes for two or more players · <b>98</b> trophies to earn</p>
+<p align="center"><b>23 games</b> · <b>17</b> with a daily challenge · <b>7</b> with modes for two or more players · <b>98</b> trophies to earn</p>
 
 ### Neon Breakout
 
@@ -297,7 +297,7 @@ Every game also supports <kbd>P</kbd> / <kbd>Esc</kbd> / <kbd>Start</kbd> to pau
 | **Plays anywhere** | A static site on GitHub Pages. Loads straight in the browser on desktop, tablet or phone. |
 | **Installable, works offline** | Install GH Arcade as an app from the hub. After one visit, every game plays with no connection. |
 | **Keyboard, touch or gamepad** | Every game supports all three. Plug in a controller and it just works, including pause on <kbd>Start</kbd>. If a controller disconnects mid-run, the game pauses. |
-| **Two-player** | Neon Snake and Neon Pong have versus modes and Star Siege has co-op, on one keyboard or two gamepads. Neon Tanks and Neon Four are hot-seat duels, taking turns on one device, and Neon Golf has hot-seat stroke play for 2 to 4 players. |
+| **Two-player** | Neon Snake and Neon Pong have versus modes and Star Siege has co-op, on one keyboard or two gamepads. Neon Tanks and Neon Four are hot-seat duels, taking turns on one device, Neon Golf has hot-seat stroke play for 2 to 4 players, and Neon Stack a TURNS mode where two players take a run each. |
 | **Daily challenges** | Seventeen games have a Daily mode: the same run for everyone on a given UTC date, with its own best score and a streak. The hub counts down to the next one (midnight UTC), a card whose daily is still waiting opens straight on DAILY, and a shared result links back to it (`games/<slug>/?mode=daily`). <details><summary>What each daily shares</summary>Stack, Hop and Runner are seeded from the date. Snake shares its food and bonus stars, so runs match as long as players steer the same way. Astro Blaster and Star Siege share the rocks, saucer, alien fire and mothership. Lander shares its terrain, pads and wind; Mines and Match their boards; Bubbles its starting field, new rows and the bubbles it deals. Circuit shares its boards, Echo its pattern, Sky Guard its waves, Nonogram its puzzle and Glide its cavern.</details> |
 | **Pause menu and game over** | Every game pauses into a menu: resume, restart, settings (volume, sound, motion, colors and gamepad rumble), main menu or back to the arcade. Game over shows the trophies you just earned, with Play again, Menu and Arcade options. |
 | **Page controls** | On-screen pause and fullscreen buttons, a loading indicator, and a hint to rotate your phone for games that play best in landscape. The screen stays on during a run, even when you play with a gamepad, and may sleep again once you pause or the run ends. |

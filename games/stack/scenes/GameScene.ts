@@ -44,12 +44,13 @@ import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameMs } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
-import { endRun, SCENE } from '../../../shared/scenes';
+import { endRun, SCENE, TURN_COLORS } from '../../../shared/scenes';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
+import { type Turn, turnFrom, turnHudLines, type TurnData } from '../../../shared/turns';
 import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { isTouchDevice, VirtualButton } from '../../../shared/touch';
-import { burstEmitter, dailyHudLabel, fadeInScene, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, showBanner } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, fadeInScene, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -100,6 +101,8 @@ export class GameScene extends Phaser.Scene {
   private bag = new Bag();
   /** The daily challenge being played, or null in a normal game. */
   private daily: DailyRun | null = null;
+  /** Whose run this is in the two-player TURNS mode, or null in a one-player game. */
+  private turn: Turn | null = null;
   private piece!: Piece;
   private holdType: PieceType | null = null;
   private canHold = true;
@@ -138,10 +141,12 @@ export class GameScene extends Phaser.Scene {
     super(SCENE.game);
   }
 
-  init(data: { daily?: boolean } = {}): void {
+  init(data: { daily?: boolean } & TurnData = {}): void {
     this.board = emptyBoard();
+    this.turn = turnFrom(data);
     // Daily challenge: the piece order is seeded from the date, so everyone gets the same game today.
-    this.daily = dailyRunFrom(data, GAME_ID);
+    // A run of the TURNS mode is never one.
+    this.daily = this.turn ? null : dailyRunFrom(data, GAME_ID);
     this.bag = new Bag(this.daily?.rng().next);
     this.holdType = null;
     this.canHold = true;
@@ -176,6 +181,13 @@ export class GameScene extends Phaser.Scene {
     this.add.text(LEFT_PANEL_X, statY + 120, 'LINES', label);
     this.linesText = this.add.text(LEFT_PANEL_X, statY + 138, '0', value);
     if (this.daily) dailyHudLabel(this, LEFT_PANEL_X, statY + 180, GAME_ID, this.daily, { narrow: true });
+    // In the TURNS mode the same place says whose run it is, and for player 2 the score to beat.
+    const turn = this.turn;
+    if (turn) {
+      turnHudLines(turn).forEach((line, i) =>
+        this.add.text(LEFT_PANEL_X, statY + 180 + i * 16, line, { ...label, color: i === 0 ? hex(TURN_COLORS[turn.player]) : label.color }),
+      );
+    }
 
     this.controls = new ArcadeControls<Extra>(this, EXTRA_CONTROLS);
     this.pause = new PauseController(this, this.controls, { canPause: () => this.state !== 'over' });

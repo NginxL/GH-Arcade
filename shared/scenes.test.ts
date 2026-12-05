@@ -11,10 +11,24 @@ vi.mock('phaser', () => {
 // The modules that draw or read input are not part of the run lifecycle under test.
 vi.mock('./controls', () => ({ ArcadeControls: class {} }));
 vi.mock('./menu', () => ({ OptionMenu: class {} }));
-vi.mock('./sfx', () => ({ tone: () => undefined }));
+vi.mock('./sfx', () => ({ tone: () => undefined, playNotes: () => undefined, SUCCESS_NOTES: [] }));
 vi.mock('./toast', () => ({ showToast: () => undefined }));
 vi.mock('./touch', () => ({ isTouchDevice: () => false }));
-vi.mock('./ui', () => ({ NEON: {}, blinkingPrompt: () => undefined, fadeToScene: () => undefined, neonText: () => undefined, onStart: () => undefined }));
+// What the turn screens draw and where they go next, for the TURNS tests.
+const ui = vi.hoisted(() => ({ texts: [] as string[], onStart: [] as (() => void)[], fades: [] as [string, unknown][] }));
+vi.mock('./ui', () => {
+  const drawn = (): object => ({ setDepth: drawn, setOrigin: drawn });
+  return {
+    NEON: {},
+    blinkingPrompt: drawn,
+    fadeToScene: (_scene: unknown, key: string, data: unknown) => void ui.fades.push([key, data]),
+    neonText: (_scene: unknown, _x: number, _y: number, text: string) => {
+      ui.texts.push(text);
+      return drawn();
+    },
+    onStart: (_scene: unknown, fn: () => void) => void ui.onStart.push(fn),
+  };
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -31,10 +45,13 @@ function fakeScene(startedWith?: object) {
   const starts: [string, unknown][] = [];
   const delays: number[] = [];
   let shutdown: (() => void) | undefined;
+  const drawn = (): object => ({ setDepth: drawn, setOrigin: drawn });
   const scene = {
     sys: { settings: { data: startedWith } },
+    scale: { gameSize: { width: 800, height: 600 } },
+    add: { rectangle: drawn },
     events: { once: (_event: string, fn: () => void) => void (shutdown = fn) },
-    scene: { start: (key: string, data: unknown) => void starts.push([key, data]) },
+    scene: { key: 'Game', start: (key: string, data: unknown) => void starts.push([key, data]) },
     time: {
       delayedCall: (ms: number, fn: () => void) => {
         delays.push(ms);
@@ -159,6 +176,60 @@ describe('endRun', () => {
     setRestartData(explicit.scene, { daily: true });
     endRun(explicit.scene, { ...run, restartData: { players: 2 } });
     expect(explicit.starts[0][1]).toMatchObject({ restartData: { players: 2 } });
+  });
+});
+
+describe('endRun in the TURNS mode', () => {
+  const clearUi = () => {
+    ui.texts.length = 0;
+    ui.onStart.length = 0;
+    ui.fades.length = 0;
+  };
+
+  it('hands player 1\'s run over to player 2 with the score to beat, recording nothing', async () => {
+    clearUi();
+    const { endRun } = await fresh();
+    const { getStats } = await import('./achievements');
+    const { setTurnRun, TURNS_START } = await import('./turns');
+    setTurnRun(true);
+    const { scene, starts } = fakeScene(TURNS_START);
+    endRun(scene, { gameId: 'stack', score: 1200 });
+    expect(starts).toEqual([]);
+    expect(ui.texts).toEqual([`PLAYER 1  ${(1200).toLocaleString()}`, 'PLAYER 2 READY']);
+    // Nothing happens until someone presses start: the device changes hands first.
+    expect(ui.fades).toEqual([]);
+    ui.onStart.forEach((fn) => fn());
+    expect(ui.fades).toEqual([['Game', { turns: true, turn: 2, firstScore: 1200 }]]);
+    expect(getStats('stack').plays).toBe(0);
+  });
+
+  it('ends player 2\'s run in the match result, counting one play and no score, daily or trophy', async () => {
+    clearUi();
+    const { endRun } = await fresh();
+    const { getCounter, getHighScore, getStats } = await import('./achievements');
+    const { getDailyHistory } = await import('./rng');
+    const { secondTurnData, setTurnRun } = await import('./turns');
+    setTurnRun(true);
+    const { scene, starts } = fakeScene(secondTurnData({ turns: true }, 1200));
+    endRun(scene, { gameId: 'stack', score: 900, daily: '2026-12-04' });
+    expect(starts).toEqual([]);
+    expect(ui.texts).toEqual(['PLAYER 1 WINS!', `${(1200).toLocaleString()} - 900`]);
+    expect(getStats('stack').plays).toBe(1);
+    expect(getHighScore('stack')).toBe(0);
+    expect(getDailyHistory('stack')).toEqual({});
+    // The play does not add to the arcade's running total of plays, which trophies are tied to.
+    expect(getCounter('arcade.plays')).toBe(0);
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '');
+    expect(keys.filter((key) => key.includes('daily'))).toEqual([]);
+  });
+
+  it('leaves a normal run to the game-over screen', async () => {
+    clearUi();
+    const { endRun, SCENE } = await fresh();
+    const { scene, starts } = fakeScene({ daily: true });
+    endRun(scene, { gameId: 'stack', score: 900 });
+    expect(starts.map(([key]) => key)).toEqual([SCENE.gameOver]);
+    expect(ui.texts).toEqual([]);
   });
 });
 

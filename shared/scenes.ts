@@ -12,6 +12,7 @@ import { canShare, resultText, shareResult } from './share';
 import { openSharePanel } from './share-panel';
 import { showToast } from './toast';
 import { isTouchDevice } from './touch';
+import { secondTurnData, setTurnRun, type Turn, turnFrom, TURNS_START, turnsResult, withTurns } from './turns';
 import { blinkingPrompt, fadeInScene, fadeToScene, MUTED_COLOR, NEON, neonText, onStart } from './ui';
 
 /**
@@ -36,6 +37,12 @@ export interface MenuOptions {
    * Players pick with left/right (keys, d-pad or stick) and confirm with Space, Enter or A, or click one.
    */
   modes?: { label: string; data: object }[];
+  /**
+   * Adds a TURNS choice: two players play one run each, passing the controller, and the scores are
+   * compared (shared/turns.ts). endRun() does the hand-over and the result; the game scene reads its
+   * turn with turnFrom(), and such a run sets no high score, daily result or trophy.
+   */
+  turns?: boolean;
 }
 
 /**
@@ -45,6 +52,8 @@ export interface MenuOptions {
 export function buildMenu(scene: Phaser.Scene, opts: MenuOptions): void {
   // Back at the menu: anything unlocked in a run that was abandoned belongs to no end screen.
   clearRecentUnlocks();
+  // Nor is a turn run being played any more; picking a mode below says whether the next run is one.
+  setTurnRun(false);
   const { width, height } = scene.scale.gameSize;
   const [top, bottom] = opts.title;
   const [c1, c2] = opts.colors ?? [NEON.pink, NEON.cyan];
@@ -70,23 +79,25 @@ export function buildMenu(scene: Phaser.Scene, opts: MenuOptions): void {
     const { pathname, search, hash } = window.location;
     window.history.replaceState(window.history.state, '', pathname + withoutDay(search) + hash);
   }
-  if (opts.modes) {
+  const modes = opts.turns ? withTurns(opts.modes, opts.startData) : opts.modes;
+  if (modes) {
     let started = false;
     new OptionMenu(scene, new ArcadeControls(scene), {
       x: width / 2,
       y: 410,
       // Three or more choices sit closer together to fit the screen.
-      spacing: opts.modes.length > 3 ? 190 : opts.modes.length > 2 ? 230 : 300,
+      spacing: modes.length > 3 ? 190 : modes.length > 2 ? 230 : 300,
       // A link such as "?mode=daily" opens the menu on that mode (shared/modes.ts).
       selected: modeIndex(
-        opts.modes.map((m) => m.label),
+        modes.map((m) => m.label),
         window.location.search,
       ),
-      items: opts.modes.map((m) => ({
+      items: modes.map((m) => ({
         label: m.label,
         onSelect: () => {
           if (started) return;
           started = true;
+          setTurnRun(turnFrom(m.data) !== null);
           fadeToScene(scene, startScene, m.data);
         },
       })),
@@ -172,6 +183,10 @@ export function hasEnded(scene: Phaser.Scene): boolean {
  * game-over screen. Only the first call per run counts, so two things ending the run in the same
  * moment cannot start the screen twice. PLAY AGAIN restarts with `data.restartData`, or with the
  * same data the pause menu's RESTART uses.
+ *
+ * A turn run (the scene was started by the menu's TURNS mode, see shared/turns.ts) does not reach
+ * the game-over screen: player 1's run hands over to player 2, and player 2's run ends in the match
+ * result. Neither sets a high score or a daily result.
  */
 export function endRun(scene: Phaser.Scene, data: GameOverData, delayMs = 0): void {
   if (endedScenes.has(scene)) return;
@@ -179,9 +194,36 @@ export function endRun(scene: Phaser.Scene, data: GameOverData, delayMs = 0): vo
   // Scene instances are reused, so the guard is lifted when this run's scene shuts down.
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => endedScenes.delete(scene));
   const payload: GameOverData = { ...data, assisted: runAssisted(), restartData: data.restartData ?? restartDataFor(scene) };
-  const start = () => scene.scene.start(SCENE.gameOver, payload);
+  const turn = turnFrom(scene.sys.settings.data);
+  const start = turn ? () => endTurn(scene, turn, payload) : () => scene.scene.start(SCENE.gameOver, payload);
   if (delayMs > 0) scene.time.delayedCall(delayMs, start);
   else start();
+}
+
+/** Colors of the two players in the TURNS mode (index 1 and 2), for the turn screens and a game's HUD; a draw is yellow. */
+export const TURN_COLORS = [NEON.yellow, NEON.cyan, NEON.pink] as const;
+
+/**
+ * Ends one player's turn, over the finished game. After player 1: their score and a "PLAYER 2 READY"
+ * prompt that waits for a press, so the device can change hands, then the game again for player 2.
+ * After player 2: the shared match result, with a rematch that starts again from player 1.
+ */
+function endTurn(scene: Phaser.Scene, turn: Turn, run: GameOverData): void {
+  if (turn.toBeat !== undefined) {
+    const { winner, title, tally } = turnsResult(turn.toBeat, run.score);
+    showMatchResult(scene, new ArcadeControls(scene), { gameId: run.gameId, title, color: TURN_COLORS[winner], tally, rematchData: TURNS_START });
+    return;
+  }
+  const { width, height } = scene.scale.gameSize;
+  scene.add.rectangle(0, 0, width, height, NEON.bg, 0.8).setOrigin(0).setDepth(40);
+  neonText(scene, width / 2, 200, `PLAYER 1  ${run.score.toLocaleString()}`, 28, TURN_COLORS[1]).setDepth(41);
+  neonText(scene, width / 2, 280, 'PLAYER 2 READY', 36, TURN_COLORS[2]).setDepth(41);
+  const next = secondTurnData(run.restartData ?? {}, run.score);
+  // Short delay so the input that ended the run doesn't start the next one before the device has changed hands.
+  scene.time.delayedCall(700, () => {
+    blinkingPrompt(scene, width / 2, 400, isTouchDevice() ? 'TAP TO START' : `CLICK OR PRESS ${keyLabel('action', true)}`).setDepth(41);
+    onStart(scene, () => fadeToScene(scene, scene.scene.key, next));
+  });
 }
 
 /** Leaves the game page for the hub, which is two folders up from every game. */
@@ -209,6 +251,7 @@ export interface MatchResultOptions {
 /**
  * End screen for two-player matches, drawn over the finished game: who won, the tally, any trophies
  * earned, and Rematch / Menu / Arcade options that work with keyboard, gamepad and touch. Records the play.
+ * A match of turns ends here too (endRun), which is why a turn run counts as a play and nothing more.
  */
 export function showMatchResult(
   scene: Phaser.Scene,
