@@ -1,15 +1,11 @@
 import Phaser from 'phaser';
 import {
-  BALL_BASE_SPEED,
-  BALL_MAX_SPEED,
   BALL_RADIUS,
-  BALL_SPEED_PER_LEVEL,
   brickCenter,
   COLORS,
   EDITOR_SCENE,
   GAME_ID,
   HEIGHT,
-  MAX_BOUNCE_ANGLE,
   PADDLE_Y,
   POWERUP_CHANCE,
   ROW_COLORS,
@@ -18,7 +14,24 @@ import {
   WIDTH,
 } from '../config';
 import { type PowerUpKind, rollDrops } from '../drops';
-import { gridToLayout, layoutProblem, LEVELS, loadCustomGrid } from '../levels';
+import { gridToLayout, layoutProblem, loadCustomGrid } from '../levels';
+import {
+  ballSpeed,
+  breakBrick,
+  brickHpAfterHit,
+  collectPowerUp,
+  comboLabel,
+  launchAngle,
+  layoutFor,
+  levelBonus,
+  loseLife,
+  multiBallAngle,
+  normalizeVelocity,
+  PADDLE_MAX_VX,
+  paddleBounceAngle,
+  SLOW_DURATION_MS,
+  velocityAt,
+} from '../rules';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
@@ -56,8 +69,6 @@ const POWERUPS: Record<PowerUpKind, { color: number; label: string }> = {
 };
 
 const KEYBOARD_PADDLE_SPEED = 720;
-const SLOW_FACTOR = 0.7;
-const SLOW_DURATION_MS = 8000;
 
 export class GameScene extends Phaser.Scene {
   private level = 0;
@@ -73,7 +84,7 @@ export class GameScene extends Phaser.Scene {
   /** Random choices by part: seeded in a daily challenge, Math.random otherwise. */
   private dice = diceFor(null);
   /** The rows of bricks being played (see LEVELS). */
-  private layout: readonly string[] = LEVELS[0];
+  private layout: readonly string[] = layoutFor(0);
   /** True when the level is the player's own, which earns no best score and no trophies. */
   private custom = false;
   /** True when this start only passes through to the level editor. */
@@ -118,7 +129,7 @@ export class GameScene extends Phaser.Scene {
 
     this.custom = data.custom === true;
     this.toEditor = data.editor === true;
-    this.layout = LEVELS[this.level % LEVELS.length];
+    this.layout = layoutFor(this.level);
     if (this.custom) {
       // A custom run is its one level from the start, and never a daily challenge.
       this.level = 0;
@@ -134,7 +145,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private get ballSpeed(): number {
-    return Math.min(BALL_BASE_SPEED + this.level * BALL_SPEED_PER_LEVEL, BALL_MAX_SPEED) * this.speedFactor;
+    return ballSpeed(this.level, this.speedFactor);
   }
 
   create(): void {
@@ -240,8 +251,8 @@ export class GameScene extends Phaser.Scene {
     ball.setData('trail', trail);
 
     if (!attached) {
-      const angle = this.dice(`multi:${this.level}`).float(-MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE);
-      ball.setVelocity(this.ballSpeed * Math.sin(angle), -this.ballSpeed * Math.cos(angle));
+      const { vx, vy } = velocityAt(multiBallAngle(this.dice(`multi:${this.level}`)), this.ballSpeed);
+      ball.setVelocity(vx, vy);
     }
     return ball;
   }
@@ -292,7 +303,7 @@ export class GameScene extends Phaser.Scene {
     if (dir !== 0) this.targetX += dir * KEYBOARD_PADDLE_SPEED * dt;
     const half = this.paddle.displayWidth / 2;
     this.targetX = Phaser.Math.Clamp(this.targetX, half, WIDTH - half);
-    this.paddle.setVelocityX(Phaser.Math.Clamp((this.targetX - this.paddle.x) * 18, -1600, 1600));
+    this.paddle.setVelocityX(Phaser.Math.Clamp((this.targetX - this.paddle.x) * 18, -PADDLE_MAX_VX, PADDLE_MAX_VX));
 
     for (const obj of this.balls.getChildren()) {
       const ball = obj as Img;
@@ -319,11 +330,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Keeps ball speed constant and stops it from getting stuck in near-horizontal loops. */
   private normalizeVelocity(body: Phaser.Physics.Arcade.Body): void {
-    const speed = this.ballSpeed;
-    const v = body.velocity;
-    const minVy = speed * 0.3;
-    if (Math.abs(v.y) < minVy) v.y = (v.y <= 0 ? -1 : 1) * minVy;
-    v.setLength(speed);
+    const { vx, vy } = normalizeVelocity(body.velocity.x, body.velocity.y, this.ballSpeed);
+    body.velocity.set(vx, vy);
   }
 
   // ---------------------------------------------------------------- events
@@ -334,18 +342,16 @@ export class GameScene extends Phaser.Scene {
     this.hint.setVisible(false);
     const ball = this.balls.getFirstAlive() as Img | null;
     if (!ball) return;
-    const offset = Phaser.Math.Clamp((this.paddle.body!.velocity.x / 1600) * 0.6, -0.5, 0.5);
-    const angle = offset * MAX_BOUNCE_ANGLE;
-    ball.setVelocity(this.ballSpeed * Math.sin(angle), -this.ballSpeed * Math.cos(angle));
+    const { vx, vy } = velocityAt(launchAngle(this.paddle.body!.velocity.x), this.ballSpeed);
+    ball.setVelocity(vx, vy);
     tone({ freq: 440, toFreq: 880, duration: 0.12 });
   }
 
   private onPaddleHit(ball: Img): void {
     if (this.stuck) return;
     // Bounce angle depends on where the ball hit the paddle: edges send it wide.
-    const offset = Phaser.Math.Clamp((ball.x - this.paddle.x) / (this.paddle.displayWidth / 2), -1, 1);
-    const angle = offset * MAX_BOUNCE_ANGLE;
-    ball.setVelocity(this.ballSpeed * Math.sin(angle), -this.ballSpeed * Math.cos(angle));
+    const { vx, vy } = velocityAt(paddleBounceAngle(ball.x, this.paddle.x, this.paddle.displayWidth / 2), this.ballSpeed);
+    ball.setVelocity(vx, vy);
 
     this.combo = 0;
     this.updateHud();
@@ -356,7 +362,7 @@ export class GameScene extends Phaser.Scene {
 
   private onBrickHit(_ball: Img, brick: Img): void {
     if (!brick.active) return;
-    const hp = (brick.getData('hp') as number) - 1;
+    const hp = brickHpAfterHit(brick.getData('hp') as number);
     const color = brick.getData('color') as number;
 
     if (hp > 0) {
@@ -368,9 +374,10 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    this.combo++;
+    const broken = breakBrick(this.combo, brick.getData('maxHp') as number);
+    this.combo = broken.combo;
     if (!this.custom) reach('breakout.combo', this.combo);
-    const points = 10 * (brick.getData('maxHp') as number) * Math.min(this.combo, 8);
+    const points = broken.points;
     this.score += points;
     this.updateHud();
     floatText(this, brick.x, brick.y, `+${points}`, color);
@@ -379,7 +386,6 @@ export class GameScene extends Phaser.Scene {
     this.burst.explode(18, brick.x, brick.y);
     impact(this, this.controls, 70, 0.004);
     tone({ freq: 520 + Math.min(this.combo, 12) * 60, duration: 0.09, volume: 0.07 });
-
     const drop = brick.getData('drop') as PowerUpKind | null;
     if (drop) this.spawnPowerUp(brick.x, brick.y, drop);
     brick.destroy();
@@ -414,6 +420,13 @@ export class GameScene extends Phaser.Scene {
     this.burst.explode(24, this.paddle.x, PADDLE_Y);
     tone({ freq: 660, toFreq: 1320, duration: 0.2, type: 'triangle', volume: 0.1 });
 
+    // A MULTI splits from the first ball in play; while the ball sits on the paddle it adds none.
+    const source = (this.balls.getFirstAlive() as Img | null) ?? undefined;
+    const effect = collectPowerUp(kind, {
+      lives: this.lives,
+      speedFactor: this.speedFactor,
+      ballInPlay: !this.stuck && source !== undefined,
+    });
     switch (kind) {
       case 'wide':
         this.tweens.add({ targets: this.paddle, scaleX: 1.5, duration: 200, ease: 'Back.easeOut' });
@@ -424,23 +437,21 @@ export class GameScene extends Phaser.Scene {
         floatText(this, this.paddle.x, PADDLE_Y - 30, 'WIDE', color);
         break;
       case 'multi': {
-        const source = (this.balls.getFirstAlive() as Img | null) ?? undefined;
-        if (!this.stuck && source) {
-          this.spawnBall(false, source);
-          this.spawnBall(false, source);
+        if (source && effect.extraBalls > 0) {
+          for (let i = 0; i < effect.extraBalls; i++) this.spawnBall(false, source);
           if (!this.custom) reach('breakout.multi', this.balls.countActive());
         }
         floatText(this, this.paddle.x, PADDLE_Y - 30, 'MULTI', color);
         break;
       }
       case 'slow':
-        this.speedFactor = SLOW_FACTOR;
+        this.speedFactor = effect.speedFactor;
         this.slowTimer?.remove();
         this.slowTimer = this.time.delayedCall(SLOW_DURATION_MS, () => (this.speedFactor = 1));
         floatText(this, this.paddle.x, PADDLE_Y - 30, 'SLOW', color);
         break;
       case 'life':
-        this.lives++;
+        this.lives = effect.lives;
         this.updateLives();
         floatText(this, this.paddle.x, PADDLE_Y - 30, '1UP', color);
         break;
@@ -455,7 +466,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private loseLife(): void {
-    this.lives--;
+    const lost = loseLife(this.lives);
+    this.lives = lost.lives;
     this.combo = 0;
     this.updateLives();
     this.updateHud();
@@ -471,7 +483,7 @@ export class GameScene extends Phaser.Scene {
     this.speedFactor = 1;
     this.tweens.add({ targets: this.paddle, scaleX: 1, duration: 150 });
 
-    if (this.lives <= 0) {
+    if (lost.gameOver) {
       this.levelDone = true;
       if (this.custom) {
         this.time.delayedCall(700, () => this.showCustomResult('GAME OVER', COLORS.pink));
@@ -488,7 +500,7 @@ export class GameScene extends Phaser.Scene {
   private clearLevel(): void {
     this.levelDone = true;
     if (!this.custom) unlock('breakout.clear');
-    const bonus = 250 * (this.level + 1);
+    const bonus = levelBonus(this.level);
     this.score += bonus;
     this.updateHud();
 
@@ -543,7 +555,7 @@ export class GameScene extends Phaser.Scene {
   private updateHud(): void {
     if (!this.custom) reach('breakout.score', this.score);
     this.scoreText.setText(this.score.toLocaleString());
-    this.comboText.setText(this.combo > 1 ? `COMBO x${Math.min(this.combo, 8)}` : '');
+    this.comboText.setText(comboLabel(this.combo));
   }
 
   private updateLives(): void {

@@ -15,11 +15,8 @@ export const HEIGHT = 600;
 export const PADDLE_Y = HEIGHT - 48;
 export const PADDLE_WIDTH = 110;
 export const BALL_RADIUS = 8;
-export const BALL_BASE_SPEED = 380;
-export const BALL_SPEED_PER_LEVEL = 35;
-export const BALL_MAX_SPEED = 720;
-/** Largest bounce angle away from vertical when the ball hits the paddle edge. */
-export const MAX_BOUNCE_ANGLE = (62 * Math.PI) / 180;
+/** The ball's speeds and bounce angle, with the rules that use them (see rules.ts). */
+export { BALL_BASE_SPEED, BALL_MAX_SPEED, BALL_SPEED_PER_LEVEL, MAX_BOUNCE_ANGLE } from './rules';
 
 export const BRICK_W = 64;
 export const BRICK_H = 22;
