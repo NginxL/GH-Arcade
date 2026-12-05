@@ -28,6 +28,7 @@ import {
 import { blastOver, blastRadius, chainMultiplier, clampAim, forkSplitter, inBlast, killPoints, reticleSpeed, shotPosition, sparesEarned, travelTime, velocityToward, waveBonus } from '../combat';
 import { drawDomes, drawSky } from '../draw';
 import { domeAt, hitsTower, rebuildIndex, retarget, standing, targetPoint } from '../field';
+import { chargeReading, earnsFlawless, fireOutcome, landOutcome, type Phase, rebuildCount, runDetail, swapRemove, tallyDone, waveState } from '../flow';
 import { type Drop, generateWave, type Spawn } from '../waves';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
@@ -77,8 +78,6 @@ interface Blast {
   /** Place in a chain: 1 for the cannon's own blast, one more for each threat it passes through. */
   level: number;
 }
-
-type Phase = 'play' | 'tally';
 
 const TOWER_HEAD = { x: TOWER_X, y: TOWER_HEAD_Y } as const;
 const NO_TARGETS: readonly number[] = [];
@@ -263,8 +262,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Removes a threat without keeping the list in order: the last one takes its place. */
   private removeThreat(index: number): void {
-    const last = this.threats.pop()!;
-    if (index < this.threats.length) this.threats[index] = last;
+    swapRemove(this.threats, index);
   }
 
   private beginTally(): void {
@@ -274,10 +272,10 @@ export class GameScene extends Phaser.Scene {
     const bonus = waveBonus(domes, this.chargeAtClear);
     const lines = [`WAVE ${this.wave} CLEAR`, '', `DOMES ${domes} x ${DOME_BONUS}   +${bonus.domes}`, `CHARGE ${Math.floor(Math.max(0, this.chargeAtClear))} x ${CHARGE_BONUS}   +${bonus.charge}`];
     this.addScore(bonus.total);
-    if (this.wave >= 4 && !this.domeLost) unlock('guard.flawless');
+    if (earnsFlawless(this.wave, this.domeLost)) unlock('guard.flawless');
 
-    let rebuilt = 0;
-    while (this.spares > 0 && this.rebuild()) rebuilt++;
+    const rebuilt = rebuildCount(this.alive, this.spares);
+    for (let i = 0; i < rebuilt; i++) this.rebuild();
     if (rebuilt > 0) lines.push('', rebuilt > 1 ? `${rebuilt} DOMES REBUILT` : 'DOME REBUILT');
 
     this.tallyText.setText(lines).setVisible(true).setAlpha(1);
@@ -341,8 +339,9 @@ export class GameScene extends Phaser.Scene {
 
   /** Fires at the reticle if the cannon can. `pressed` is a fresh press, which clicks when the meter is dry. */
   private fire(pressed: boolean): void {
-    if (this.over || this.phase !== 'play' || this.cooldown > 0) return;
-    if (this.stun > 0 || this.charge < SHOT_COST) {
+    const outcome = fireOutcome(this.over, this.phase, this.cooldown, this.stun, this.charge);
+    if (outcome === 'blocked') return;
+    if (outcome === 'dry') {
       if (pressed) {
         this.cooldown = FIRE_COOLDOWN;
         tone({ freq: 130, duration: 0.05, type: 'square', volume: 0.04 });
@@ -491,30 +490,33 @@ export class GameScene extends Phaser.Scene {
     if (!reducedMotion()) this.cameras.main.flash(140, 255, 46, 151);
     noise(0.6, 0.13);
     tone({ freq: 240, toFreq: 36, duration: 0.7, type: 'sawtooth', volume: 0.08 });
-    if (this.over || standing(this.alive) > 0) return;
-    // The last dome is down. A banked spare goes up at once; without one the run is over.
-    if (this.spares > 0 && this.rebuild()) {
+    // When the last dome is down a banked spare goes up at once; without one the run is over.
+    const outcome = landOutcome(this.alive, this.spares, this.over);
+    if (outcome === 'stands') return;
+    if (outcome === 'spare') {
+      this.rebuild();
       showBanner(this, 'SPARE DOME RAISED', NEON.green, 200);
       return;
     }
     this.over = true;
     this.tallyText.setVisible(false);
-    endRun(this, { gameId: GAME_ID, score: this.score, detail: `REACHED WAVE ${this.wave}`, ...dailyOutcome(this.daily) }, END_DELAY_MS);
+    endRun(this, { gameId: GAME_ID, score: this.score, detail: runDetail(this.wave), ...dailyOutcome(this.daily) }, END_DELAY_MS);
   }
 
   private updatePhase(dt: number): void {
     if (this.phase === 'tally') {
       this.tallyTimer -= dt;
-      if (this.tallyTimer <= 0) {
+      if (tallyDone(this.tallyTimer)) {
         this.tallyText.setVisible(false);
         this.startWave(this.wave + 1);
       }
       return;
     }
-    if (this.spawnIndex < this.spawns.length || this.threats.length > 0) return;
+    const state = waveState({ spawnsLeft: this.spawns.length - this.spawnIndex, threats: this.threats.length, shots: this.shots.length, blasts: this.blasts.length });
+    if (state === 'play') return;
     // The meter is read the moment the sky is clear, before it tops itself up again.
-    if (this.chargeAtClear < 0) this.chargeAtClear = this.charge;
-    if (this.blasts.length === 0 && this.shots.length === 0) this.beginTally();
+    this.chargeAtClear = chargeReading(this.chargeAtClear, this.charge);
+    if (state === 'tally') this.beginTally();
   }
 
   private addScore(points: number): void {

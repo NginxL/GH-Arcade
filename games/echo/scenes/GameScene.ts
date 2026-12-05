@@ -9,8 +9,6 @@ import {
   GAME_ID,
   GAME_OVER_DELAY_MS,
   HEIGHT,
-  LEAD_IN_MS,
-  MISS_PAUSE_MS,
   type ModeName,
   type ModeRules,
   MODES,
@@ -22,11 +20,11 @@ import {
   RING_RADIUS,
   WIDTH,
 } from '../config';
+import { countsForModeBest, newTally, REPLAY_WAIT_MS, type RunTally, scoreClear, scoreStep } from '../flow';
 import { beginInput, nextRound, press, type RunState, startRun, type Step, timeout } from '../judge';
 import { padAt, padCenter } from '../layout';
-import { clearBonus, perfectBonus, stepPoints } from '../scoring';
 import { sequenceForRound } from '../sequence';
-import { isPerfect, litMs, perfectBudgetMs, playbackAt, stepMs } from '../timing';
+import { litMs, perfectBudgetMs, playbackAt, stepMs } from '../timing';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameMs } from '../../../shared/frame';
@@ -71,9 +69,8 @@ export class GameScene extends Phaser.Scene {
   /** Where sequences come from: seeded in a daily run, so everyone gets the same one. */
   private random: () => number = Math.random;
   private run!: RunState;
-  private score = 0;
-  private perfects = 0;
-  private cleared = 0;
+  /** The score and the counts of cleared and perfect rounds. */
+  private tally: RunTally = newTally();
   private over = false;
 
   /** Milliseconds into the current playback; below zero while a miss message is still up. */
@@ -117,9 +114,7 @@ export class GameScene extends Phaser.Scene {
     this.rules = MODES[this.mode];
     this.random = this.daily ? this.daily.rng('sequence').next : Math.random;
     this.run = startRun(this.rules.lives, sequenceForRound(this.rules, 1, [], this.random));
-    this.score = 0;
-    this.perfects = 0;
-    this.cleared = 0;
+    this.tally = newTally();
     this.over = false;
     this.playTime = 0;
     this.playIndex = -1;
@@ -314,28 +309,23 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (pad !== undefined) this.playNote(pad, 0.22);
-    this.score += stepPoints(this.rules, before.round);
+    this.tally = scoreStep(this.tally, this.rules, before.round);
     addCounter('echo.steps');
     this.shown = outcome.index + 1;
     this.stepLeft = this.rules.inputMs;
     if (outcome.kind === 'clear') this.roundCleared(before, outcome.clean);
-    this.scoreText.setText(this.score.toLocaleString());
+    this.scoreText.setText(this.tally.score.toLocaleString());
     this.drawPips();
   }
 
   private roundCleared(round: RunState, clean: boolean): void {
     const length = round.sequence.length;
-    const perfect = isPerfect(clean, this.inputTime, length);
-    const bonus = clearBonus(this.rules, round.round);
-    this.score += bonus;
-    this.cleared++;
-    if (this.mode === 'blitz') reach('echo.blitz', this.cleared);
+    const { tally, bonus, perfect, extra } = scoreClear(this.tally, this.rules, round.round, length, clean, this.inputTime);
+    this.tally = tally;
+    if (this.mode === 'blitz') reach('echo.blitz', tally.cleared);
     floatText(this, CENTER_X, CENTER_Y + RING_RADIUS + 24, `+${bonus}`, NEON.green, 12);
     if (perfect) {
-      const extra = perfectBonus(this.rules, length);
-      this.score += extra;
-      this.perfects++;
-      reach('echo.perfect', this.perfects);
+      reach('echo.perfect', tally.perfects);
       floatText(this, CENTER_X, STATUS_Y + 34, `+${extra}`, NEON.yellow, 14);
       this.setStatus('perfect', 'PERFECT!', NEON.yellow);
     } else {
@@ -371,7 +361,7 @@ export class GameScene extends Phaser.Scene {
     if (!over) {
       this.setStatus('miss', what, NEON.pink);
       // The message stays up for a moment, then the same round plays again.
-      this.startPlayback(MISS_PAUSE_MS - LEAD_IN_MS);
+      this.startPlayback(REPLAY_WAIT_MS);
       return;
     }
     this.over = true;
@@ -382,9 +372,10 @@ export class GameScene extends Phaser.Scene {
       this.playNote(expected, 0.4);
     });
     // A daily run is recorded as the day's result by the game-over screen, not as a Classic best.
-    const newBest = !this.daily && recordModeScore(this.mode, this.score);
-    const detail = runDetail(this.rules.label, newBest, this.run.round, this.perfects);
-    endRun(this, { gameId: GAME_ID, score: this.score, detail, ...dailyOutcome(this.daily) }, GAME_OVER_DELAY_MS);
+    const { score, perfects } = this.tally;
+    const newBest = countsForModeBest(this.daily !== null) && recordModeScore(this.mode, score);
+    const detail = runDetail(this.rules.label, newBest, this.run.round, perfects);
+    endRun(this, { gameId: GAME_ID, score, detail, ...dailyOutcome(this.daily) }, GAME_OVER_DELAY_MS);
   }
 
   // ---------------------------------------------------------------- feedback

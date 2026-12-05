@@ -1,22 +1,19 @@
 import Phaser from 'phaser';
-import { Cave, gateTop, speedAtDistance, START_Y } from '../cave';
+import { Cave, gateTop, START_Y } from '../cave';
 import {
   END_DELAY_MS,
   ENGINE_TICK_MS,
   GAME_ID,
-  GLIDER_RADIUS,
   HEIGHT,
-  HOVER_DISTANCE,
   HUD_REFRESH_MS,
   MAX_MULTIPLIER,
   MAX_VY,
-  ORB_REACH,
   ORBS_PER_STEP,
   PLAYER_X,
   SEGMENT,
   WIDTH,
 } from '../config';
-import { type Glider, hitsAnyObstacle, hitsTunnel, metresFlown, missOrb, multiplierFor, newTally, orbOutcome, runScore, stepGlider, type Tally, takeOrb } from '../rules';
+import { type Flight, flyStep, metresFlown, multiplierFor, newTally, runDetail, runScore } from '../rules';
 import { getHighScore, trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
@@ -57,13 +54,9 @@ export class GameScene extends Phaser.Scene {
   /** The daily challenge being played, or null in a normal game. */
   private daily: DailyRun | null = null;
   private cave!: Cave;
-  /** Distance flown, in pixels. The screen's left edge is at this world x, the glider at scroll + PLAYER_X. */
-  private scroll = 0;
-  private glider: Glider = { y: START_Y, vy: 0 };
-  private tally: Tally = newTally();
+  /** The run in flight: distance, glider, orb tally and the hover at the start. flyStep moves it on. */
+  private flight: Flight = { scroll: 0, glider: { y: START_Y, vy: 0 }, tally: newTally(), hovering: true };
   private alive = true;
-  /** True at the start of a run while the glider holds level, waiting for the first thrust. */
-  private hovering = true;
   private thrusting = false;
   private elapsed = 0;
   private hudAt = -Infinity;
@@ -91,11 +84,8 @@ export class GameScene extends Phaser.Scene {
     // Daily: the cavern is seeded from the date, so everyone flies the same one today.
     this.daily = dailyRunFrom(data, GAME_ID);
     this.cave = new Cave(this.daily ? this.daily.rng('cave').next : Math.random);
-    this.scroll = 0;
-    this.glider = { y: START_Y, vy: 0 };
-    this.tally = newTally();
+    this.flight = { scroll: 0, glider: { y: START_Y, vy: 0 }, tally: newTally(), hovering: true };
     this.alive = true;
-    this.hovering = true;
     this.thrusting = false;
     this.elapsed = 0;
     this.hudAt = -Infinity;
@@ -187,19 +177,19 @@ export class GameScene extends Phaser.Scene {
   private fly(dt: number): void {
     const c = this.controls;
     const thrust = c.isDown('action') || c.isDown('up') || this.pointerHeld();
-    if (this.hovering && (thrust || this.scroll > HOVER_DISTANCE)) this.hovering = false;
     this.setThrusting(thrust);
 
-    // Speed follows the distance flown, so a Daily cavern plays the same at any frame rate.
-    this.scroll += speedAtDistance(this.scroll) * dt;
-    this.cave.extendTo(this.scroll + WIDTH + SEGMENT * 2);
-    this.cave.trimBefore(this.scroll - SEGMENT * 2);
-    if (!this.hovering) stepGlider(this.glider, thrust, dt);
-
-    const x = this.scroll + PLAYER_X;
+    // The rules of a frame (hover, scroll, glider, orbs, then the crash check) are in flyStep.
+    const step = flyStep(this.flight, this.cave, thrust, dt);
     const y = this.glider.y;
-    this.collectOrbs(x, y);
-    if (hitsTunnel(this.cave, x, y, GLIDER_RADIUS) || hitsAnyObstacle(this.cave.obstacles, x, y, GLIDER_RADIUS, this.scroll)) {
+    for (const event of step.orbs) {
+      if (event.kind === 'taken') this.onOrbTaken(event.x - this.scroll, event.y, event.streak, event.multiplier);
+      else {
+        tone({ freq: 240, toFreq: 120, duration: 0.18, type: 'triangle', volume: 0.05 });
+        this.hudAt = -Infinity;
+      }
+    }
+    if (step.crashed) {
       this.crash();
       return;
     }
@@ -222,31 +212,27 @@ export class GameScene extends Phaser.Scene {
     else this.trail.stop();
   }
 
-  private collectOrbs(x: number, y: number): void {
-    for (const orb of this.cave.orbs) {
-      // Orbs are in order of x: the rest are still ahead.
-      if (orb.x > x + ORB_REACH) break;
-      if (orb.state !== 'live') continue;
-      const outcome = orbOutcome(orb, x, y);
-      if (outcome === 'live') continue;
-      orb.state = outcome;
-      if (outcome === 'taken') this.onOrbTaken(orb.x - this.scroll, orb.y);
-      else if (missOrb(this.tally)) {
-        tone({ freq: 240, toFreq: 120, duration: 0.18, type: 'triangle', volume: 0.05 });
-        this.hudAt = -Infinity;
-      }
-    }
+  /** The distance flown, in pixels. The screen's left edge is at this world x, the glider at scroll + PLAYER_X. */
+  private get scroll(): number {
+    return this.flight.scroll;
   }
 
-  private onOrbTaken(sx: number, sy: number): void {
-    takeOrb(this.tally);
-    const multiplier = multiplierFor(this.tally.streak);
+  private get glider(): Flight['glider'] {
+    return this.flight.glider;
+  }
+
+  private get tally(): Flight['tally'] {
+    return this.flight.tally;
+  }
+
+  /** The show for an orb picked up at screen (sx, sy), which left the streak and multiplier given. */
+  private onOrbTaken(sx: number, sy: number, streak: number, multiplier: number): void {
     addCounter('glide.orbs');
     reach('glide.x5', multiplier);
     this.burst.setParticleTint(NEON.yellow);
     this.burst.explode(6, sx, sy);
     // The pickup note climbs through the streak and jumps with each multiplier step.
-    const step = (multiplier - 1) * 3 + (multiplier < MAX_MULTIPLIER ? this.tally.streak % ORBS_PER_STEP : ORBS_PER_STEP - 1) * 0.5;
+    const step = (multiplier - 1) * 3 + (multiplier < MAX_MULTIPLIER ? streak % ORBS_PER_STEP : ORBS_PER_STEP - 1) * 0.5;
     const freq = 660 * 2 ** (step / 12);
     tone({ freq, toFreq: freq * 1.5, duration: 0.07, type: 'square', volume: 0.035 });
     if (multiplier > this.shownMultiplier) {
@@ -275,8 +261,7 @@ export class GameScene extends Phaser.Scene {
     tone({ freq: 380, toFreq: 45, duration: 0.7, type: 'sawtooth', volume: 0.08 });
     this.hudAt = -Infinity;
     this.updateHud();
-    const metres = metresFlown(this.scroll);
-    const detail = `${metres}m   ${this.tally.orbs} ORBS   BEST x${this.tally.bestMultiplier}`;
+    const detail = runDetail(this.scroll, this.tally);
     endRun(this, { gameId: GAME_ID, score: this.score, detail, ...dailyOutcome(this.daily) }, END_DELAY_MS);
   }
 

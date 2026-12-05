@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { type Cell, createBoard, drop, indexOf, landingRow, other, outcome, type Player, type Win } from '../board';
+import { type Cell, createBoard, drop, indexOf, landingRow, type Player, type Win } from '../board';
 import {
   BOARD_H,
   BOARD_PAD,
@@ -31,7 +31,8 @@ import {
   WIDTH,
 } from '../config';
 import { type MovePlan, planMove } from '../cpu';
-import { drawPoints, earnsTrophies, firstMover, matchWinner, readBestRun, runDetail, winPoints } from '../scoring';
+import { afterMove, canDrop, cpuGameEnd, type Phase, startsNextGame, turnPhase, versusGameEnd, winsAfter } from '../flow';
+import { firstMover, readBestRun, runDetail } from '../scoring';
 import type { TROPHIES } from '../trophies';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
@@ -47,13 +48,6 @@ import { drawGrid, fadeInScene, floatText, hex, HUD_LABEL_STYLE, hudText, impact
 import { cpuLabel, parseCpuLevel, type VersusData, versusRestartData } from '../../../shared/versus';
 
 const { addCounter, reach, unlock } = trophiesFor<typeof TROPHIES>();
-
-/**
- * turn: a human is choosing a column. cpu: the CPU is thinking, then hovering over its column.
- * drop: a disc is falling. between: a finished board is on show before the next game. over: the
- * run or match has ended.
- */
-type Phase = 'turn' | 'cpu' | 'drop' | 'between' | 'over';
 
 type Side = 'left' | 'right';
 
@@ -301,16 +295,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   private beginTurn(): void {
-    if (this.phase === 'over') return;
+    const phase = turnPhase(this.phase, this.isCpu(this.turn));
+    if (phase === null) return;
     this.repeat.reset();
     this.cpuAimed = false;
-    if (this.isCpu(this.turn)) {
-      this.phase = 'cpu';
+    this.phase = phase;
+    if (phase === 'cpu') {
       // The search runs during the thinking pause (see update), so the pause does not grow by its length.
       this.plan = planMove(this.board, this.turn, this.cpuLevel, this.rng.next);
       this.time.delayedCall(CPU_THINK_MS, () => this.cpuMove());
-    } else {
-      this.phase = 'turn';
     }
     this.refreshTurn();
     this.refreshGhost();
@@ -339,7 +332,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private dropDisc(col: number): void {
-    if (this.phase !== 'turn' && this.phase !== 'cpu') return;
+    if (!canDrop(this.phase)) return;
     const player = this.turn;
     const result = drop(this.board, col, player);
     if (!result) {
@@ -390,22 +383,20 @@ export class GameScene extends Phaser.Scene {
 
   private afterMove(): void {
     if (this.phase !== 'drop') return;
-    const result = outcome(this.board);
-    if (result.kind === 'open') {
-      this.turn = other(this.turn);
+    const next = afterMove(this.board, this.turn);
+    if (next.kind === 'turn') {
+      this.turn = next.turn;
       this.beginTurn();
       return;
     }
-    this.finishGame(result.kind === 'win' ? result.win : null);
+    this.finishGame(next.win);
   }
 
   private finishGame(win: Win | null): void {
     this.phase = 'between';
     this.refreshGhost();
-    if (win) {
-      this.wins[win.player - 1]++;
-      this.showWin(win);
-    }
+    this.wins = winsAfter(this.wins, win ? win.player : null);
+    if (win) this.showWin(win);
     if (this.versus) this.finishVersusGame(win);
     else this.finishCpuGame(win);
     this.refreshHud();
@@ -413,36 +404,34 @@ export class GameScene extends Phaser.Scene {
   }
 
   private finishCpuGame(win: Win | null): void {
-    if (!win) {
-      const points = drawPoints(this.cpuLevel);
-      this.score += points;
+    const end = cpuGameEnd(win ? win.player : null, this.cpuLevel, this.moves[0], this.wins[0], this.bestRun);
+    this.phase = end.phase;
+    if (end.kind === 'draw') {
+      this.score += end.points;
       this.jingle('draw');
-      showBanner(this, `DRAW  +${points}`, NEON.white, GHOST_Y);
+      showBanner(this, `DRAW  +${end.points}`, NEON.white, GHOST_Y);
       this.nextGame();
       return;
     }
-    if (win.player === 1) {
-      const points = winPoints(this.cpuLevel, this.moves[0]);
-      this.score += points;
-      const runWins = this.wins[0];
+    if (end.kind === 'win') {
+      this.score += end.points;
       // Wins against the easy CPU score, but earn no trophy and do not count as a streak (TROPHY_LEVELS).
-      if (earnsTrophies(this.cpuLevel)) {
+      if (end.trophies) {
         unlock('four.win');
-        if (this.cpuLevel === 'hard') unlock('four.hard');
+        if (end.hard) unlock('four.hard');
         addCounter('four.wins');
-        reach('four.streak', runWins);
-        if (runWins > this.bestRun) {
-          this.bestRun = runWins;
-          saveJSON(STREAK_KEY, { best: runWins });
+        reach('four.streak', end.streak);
+        if (end.newBest !== null) {
+          this.bestRun = end.newBest;
+          saveJSON(STREAK_KEY, { best: end.newBest });
         }
       }
       this.jingle('win');
       showBanner(this, 'YOU WIN!', this.colorOf(1), GHOST_Y);
-      floatText(this, PANEL_X, BOARD_Y + 170, `+${points}`, NEON.green, 14);
+      floatText(this, PANEL_X, BOARD_Y + 170, `+${end.points}`, NEON.green, 14);
       this.nextGame();
       return;
     }
-    this.phase = 'over';
     this.jingle('loss');
     showBanner(this, `${this.nameOf(2)} WINS`, this.colorOf(2), GHOST_Y);
     impact(this, this.controls, 220, 0.006);
@@ -450,20 +439,21 @@ export class GameScene extends Phaser.Scene {
   }
 
   private finishVersusGame(win: Win | null): void {
-    if (!win) {
+    const end = versusGameEnd(win ? win.player : null, this.wins);
+    this.phase = end.phase;
+    if (end.kind === 'draw') {
       this.jingle('draw');
       showBanner(this, 'DRAW', NEON.white, GHOST_Y);
       this.nextGame();
       return;
     }
-    const champion = matchWinner(this.wins);
-    showBanner(this, `P${win.player} TAKES IT`, this.colorOf(win.player), GHOST_Y);
+    showBanner(this, `P${end.winner} TAKES IT`, this.colorOf(end.winner), GHOST_Y);
     this.jingle('win');
+    const champion = end.champion;
     if (champion === null) {
       this.nextGame();
       return;
     }
-    this.phase = 'over';
     const [a, b] = this.wins;
     this.time.delayedCall(GAME_END_MS, () =>
       showMatchResult(this, this.controls, {
@@ -478,7 +468,7 @@ export class GameScene extends Phaser.Scene {
 
   private nextGame(): void {
     this.time.delayedCall(GAME_END_MS, () => {
-      if (this.phase !== 'between') return;
+      if (!startsNextGame(this.phase)) return;
       this.gameIndex++;
       this.startGame();
     });

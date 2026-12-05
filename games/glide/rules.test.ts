@@ -1,10 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import type { Block, Gate, Orb, Spike } from './cave';
-import { GATE_CYCLE, GRAVITY, MAX_MULTIPLIER, MAX_VY, ORB_MISS_BEHIND, ORB_POINTS, ORB_REACH, ORBS_PER_STEP, PX_PER_METRE, THRUST } from './config';
+import { Cave, type Block, type Gate, type Obstacle, type Orb, speedAtDistance, type Spike, START_Y } from './cave';
 import {
+  GATE_CYCLE,
+  GLIDER_RADIUS,
+  GRAVITY,
+  HOVER_DISTANCE,
+  MAX_MULTIPLIER,
+  MAX_VY,
+  ORB_MISS_BEHIND,
+  ORB_POINTS,
+  ORB_REACH,
+  ORBS_PER_STEP,
+  PLAYER_X,
+  PX_PER_METRE,
+  SEGMENT,
+  THRUST,
+  WIDTH,
+} from './config';
+import { createRng } from '../../shared/rng';
+import {
+  type Cavern,
   circleHitsRect,
   circleHitsTriangle,
+  collectOrbs,
   distanceSqToSegment,
+  type Flight,
+  flyStep,
   hitsAnyObstacle,
   hitsObstacle,
   hitsTunnel,
@@ -14,6 +35,7 @@ import {
   newTally,
   orbOutcome,
   pointInTriangle,
+  runDetail,
   runScore,
   stepGlider,
   takeOrb,
@@ -279,5 +301,161 @@ describe('glide scoring', () => {
     expect(metresFlown(-50)).toBe(0);
     expect(runScore(PX_PER_METRE * 100, 0)).toBe(100);
     expect(runScore(PX_PER_METRE * 100.5, 250)).toBe(350);
+  });
+});
+
+/** A straight tunnel with the orbs and obstacles given, which records how it was asked to grow and shrink. */
+function fakeCave(orbs: Orb[] = [], obstacles: Obstacle[] = [], ceiling = 0, floor = 600): Cavern & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    orbs,
+    obstacles,
+    calls,
+    ceilingAt: () => ceiling,
+    floorAt: () => floor,
+    extendTo: (x) => calls.push(`extend:${x}`),
+    trimBefore: (x) => calls.push(`trim:${x}`),
+  };
+}
+
+const newFlight = (scroll = 0, y = 300): Flight => ({ scroll, glider: { y, vy: 0 }, tally: newTally(), hovering: true });
+const liveOrb = (x: number, y: number): Orb => ({ x, y, state: 'live' });
+const DT = 1 / 60;
+
+describe('glide orbs in a frame', () => {
+  it('takes every orb in reach and reports the streak each one left', () => {
+    const orbs = [liveOrb(100, 300), liveOrb(110, 300), liveOrb(400, 300)];
+    const tally = newTally();
+    const events = collectOrbs(orbs, tally, 105, 300);
+    expect(events).toEqual([
+      { kind: 'taken', x: 100, y: 300, streak: 1, multiplier: 1 },
+      { kind: 'taken', x: 110, y: 300, streak: 2, multiplier: 1 },
+    ]);
+    expect(orbs.map((o) => o.state)).toEqual(['taken', 'taken', 'live']);
+    expect(tally.orbs).toBe(2);
+  });
+
+  it('reports the multiplier step on the orb that completes it', () => {
+    const tally = newTally();
+    for (let i = 0; i < ORBS_PER_STEP - 1; i++) takeOrb(tally);
+    const events = collectOrbs([liveOrb(100, 300)], tally, 100, 300);
+    expect(events).toEqual([{ kind: 'taken', x: 100, y: 300, streak: ORBS_PER_STEP, multiplier: 2 }]);
+  });
+
+  it('reports a lost multiplier once, and a miss at x1 not at all', () => {
+    const behind = 200 - ORB_MISS_BEHIND - 1;
+    const plain = newTally();
+    const quiet = [liveOrb(behind, 100)];
+    expect(collectOrbs(quiet, plain, 200, 300)).toEqual([]);
+    expect(quiet[0].state).toBe('missed');
+
+    const tally = newTally();
+    for (let i = 0; i < ORBS_PER_STEP; i++) takeOrb(tally);
+    const orbs = [liveOrb(behind - 1, 100), liveOrb(behind, 100)];
+    expect(collectOrbs(orbs, tally, 200, 300)).toEqual([{ kind: 'lost' }]);
+    expect(tally.streak).toBe(0);
+  });
+
+  it('settles an orb only once', () => {
+    const orbs = [liveOrb(100, 300)];
+    const tally = newTally();
+    collectOrbs(orbs, tally, 100, 300);
+    expect(collectOrbs(orbs, tally, 100, 300)).toEqual([]);
+    expect(tally.orbs).toBe(1);
+  });
+});
+
+describe('glide frame', () => {
+  it('holds level at the start until the first thrust', () => {
+    const f = newFlight();
+    const cave = fakeCave();
+    for (let i = 0; i < 10; i++) flyStep(f, cave, false, DT);
+    expect(f.hovering).toBe(true);
+    expect(f.glider).toEqual({ y: 300, vy: 0 });
+    expect(f.scroll).toBeGreaterThan(0);
+
+    flyStep(f, cave, true, DT);
+    expect(f.hovering).toBe(false);
+    expect(f.glider.y).toBeLessThan(300);
+    // Letting go does not bring the hover back.
+    flyStep(f, cave, false, DT);
+    expect(f.hovering).toBe(false);
+  });
+
+  it('ends the hover by itself once the hover distance is behind', () => {
+    const f = newFlight(HOVER_DISTANCE - 1);
+    const cave = fakeCave();
+    // The check comes before the scroll: this frame crosses the line, the next one lets go.
+    flyStep(f, cave, false, DT);
+    expect(f.scroll).toBeGreaterThan(HOVER_DISTANCE);
+    expect(f.hovering).toBe(true);
+    expect(f.glider.vy).toBe(0);
+    flyStep(f, cave, false, DT);
+    expect(f.hovering).toBe(false);
+    expect(f.glider.vy).toBeCloseTo(GRAVITY * DT);
+  });
+
+  it('scrolls at the speed for the distance flown, then builds ahead and drops behind', () => {
+    const f = newFlight(5000);
+    const cave = fakeCave();
+    flyStep(f, cave, false, 0.02);
+    const scroll = 5000 + speedAtDistance(5000) * 0.02;
+    expect(f.scroll).toBeCloseTo(scroll);
+    expect(cave.calls).toEqual([`extend:${f.scroll + WIDTH + SEGMENT * 2}`, `trim:${f.scroll - SEGMENT * 2}`]);
+  });
+
+  it('flies on through an open tunnel', () => {
+    const result = flyStep(newFlight(), fakeCave(), false, DT);
+    expect(result).toEqual({ crashed: false, orbs: [] });
+  });
+
+  it('crashes on the ceiling, the floor and an obstacle', () => {
+    expect(flyStep(newFlight(0, 300), fakeCave([], [], 300 - GLIDER_RADIUS), false, DT).crashed).toBe(true);
+    expect(flyStep(newFlight(0, 300), fakeCave([], [], 0, 300 + GLIDER_RADIUS), false, DT).crashed).toBe(true);
+
+    const f = newFlight(1000, 300);
+    const x = 1000 + speedAtDistance(1000) * DT + PLAYER_X;
+    const block: Block = { kind: 'block', x, halfW: 20, top: 280, bottom: 320, lane };
+    expect(flyStep(f, fakeCave([], [block]), false, DT).crashed).toBe(true);
+  });
+
+  it('still counts an orb touched on the frame of the crash', () => {
+    const f = newFlight(1000, 300);
+    const x = 1000 + speedAtDistance(1000) * DT + PLAYER_X;
+    const block: Block = { kind: 'block', x: x + 10, halfW: 10, top: 0, bottom: 600, lane };
+    const orb = liveOrb(x + ORB_REACH - 1, 300);
+    const result = flyStep(f, fakeCave([orb], [block]), false, DT);
+    expect(result.crashed).toBe(true);
+    expect(result.orbs).toEqual([{ kind: 'taken', x: orb.x, y: 300, streak: 1, multiplier: 1 }]);
+    expect(orb.state).toBe('taken');
+    expect(f.tally.orbs).toBe(1);
+    expect(runScore(f.scroll, f.tally.bonus)).toBe(metresFlown(f.scroll) + ORB_POINTS);
+  });
+
+  it('flies a real cavern the same way at any frame rate, and the same every time for a seed', () => {
+    const fly = (seed: string, dt: number, frames: number) => {
+      const f: Flight = { scroll: 0, glider: { y: START_Y, vy: 0 }, tally: newTally(), hovering: true };
+      const cave = new Cave(createRng(seed).next);
+      let crashed = false;
+      for (let i = 0; i < frames && !crashed; i++) crashed = flyStep(f, cave, false, dt).crashed;
+      return { f, crashed, orbs: cave.orbs.length, obstacles: cave.obstacles.length };
+    };
+    // Hovering down the runway, nothing is hit, and the cavern built is the same for a seed.
+    const a = fly('daily', 1 / 60, 30);
+    const b = fly('daily', 1 / 60, 30);
+    expect(a.crashed).toBe(false);
+    expect(a).toEqual(b);
+    // Left alone past the hover, the glider sinks into the floor.
+    expect(fly('daily', 1 / 60, 600).crashed).toBe(true);
+  });
+});
+
+describe('glide end of run', () => {
+  it('reports the metres, the orbs and the best multiplier', () => {
+    const t = newTally();
+    expect(runDetail(PX_PER_METRE * 123.4, t)).toBe('123m   0 ORBS   BEST x1');
+    for (let i = 0; i < ORBS_PER_STEP * 2; i++) takeOrb(t);
+    missOrb(t);
+    expect(runDetail(PX_PER_METRE * 2000, t)).toBe(`2000m   ${ORBS_PER_STEP * 2} ORBS   BEST x3`);
   });
 });

@@ -1,5 +1,20 @@
-import { gateTop, type Obstacle, type Orb } from './cave';
-import { GRAVITY, MAX_MULTIPLIER, MAX_VY, ORB_MISS_BEHIND, ORB_POINTS, ORB_REACH, ORBS_PER_STEP, PX_PER_METRE, THRUST } from './config';
+import { gateTop, type Obstacle, type Orb, speedAtDistance } from './cave';
+import {
+  GLIDER_RADIUS,
+  GRAVITY,
+  HOVER_DISTANCE,
+  MAX_MULTIPLIER,
+  MAX_VY,
+  ORB_MISS_BEHIND,
+  ORB_POINTS,
+  ORB_REACH,
+  ORBS_PER_STEP,
+  PLAYER_X,
+  PX_PER_METRE,
+  SEGMENT,
+  THRUST,
+  WIDTH,
+} from './config';
 
 /**
  * Pure Neon Glide rules: how the glider moves, what counts as a crash, orb pickup and the score.
@@ -166,4 +181,82 @@ export function metresFlown(distance: number): number {
 /** The score: one point per metre flown, plus the orb points. */
 export function runScore(distance: number, bonus: number): number {
   return metresFlown(distance) + bonus;
+}
+
+/** The end screen's line for a finished run. */
+export function runDetail(distance: number, t: Tally): string {
+  return `${metresFlown(distance)}m   ${t.orbs} ORBS   BEST x${t.bestMultiplier}`;
+}
+
+// ---------------------------------------------------------------- one frame of flight
+
+/** The cavern as a frame of flight needs it (the Cave does all of this). */
+export interface Cavern extends Tunnel {
+  readonly orbs: readonly Orb[];
+  readonly obstacles: readonly Obstacle[];
+  extendTo(x: number): void;
+  trimBefore(x: number): void;
+}
+
+/** A run in flight. flyStep changes it in place. */
+export interface Flight {
+  /** Distance flown, in pixels. The glider is at world x `scroll + PLAYER_X`. */
+  scroll: number;
+  glider: Glider;
+  tally: Tally;
+  /** True at the start of a run while the glider holds level, waiting for the first thrust. */
+  hovering: boolean;
+}
+
+/**
+ * Something that happened to an orb this frame, for the scene to show and sound. `taken`: the orb
+ * at world (x, y) was picked up, leaving the streak and multiplier given. `lost`: an orb went by
+ * and a multiplier above x1 went with it.
+ */
+export type OrbEvent = { kind: 'taken'; x: number; y: number; streak: number; multiplier: number } | { kind: 'lost' };
+
+export interface FlyResult {
+  crashed: boolean;
+  /** In the order they happened. */
+  orbs: OrbEvent[];
+}
+
+/** Settles every orb the glider at world (x, y) has reached or passed, and returns what happened. */
+export function collectOrbs(orbs: readonly Orb[], tally: Tally, x: number, y: number): OrbEvent[] {
+  const events: OrbEvent[] = [];
+  for (const orb of orbs) {
+    // Orbs are in order of x: the rest are still ahead.
+    if (orb.x > x + ORB_REACH) break;
+    if (orb.state !== 'live') continue;
+    const outcome = orbOutcome(orb, x, y);
+    if (outcome === 'live') continue;
+    orb.state = outcome;
+    if (outcome === 'taken') {
+      takeOrb(tally);
+      events.push({ kind: 'taken', x: orb.x, y: orb.y, streak: tally.streak, multiplier: multiplierFor(tally.streak) });
+    } else if (missOrb(tally)) events.push({ kind: 'lost' });
+  }
+  return events;
+}
+
+/**
+ * Flies one frame of `dt` seconds. In order: the hover ends on the first thrust or once
+ * HOVER_DISTANCE is behind; the cavern scrolls at the speed for the distance flown (so a Daily
+ * cavern plays the same at any frame rate) and is built ahead and dropped behind; the glider moves
+ * unless it is hovering; orbs are settled; and only then is the crash checked, so an orb touched on
+ * the frame of a crash still counts.
+ */
+export function flyStep(f: Flight, cave: Cavern, thrust: boolean, dt: number): FlyResult {
+  if (f.hovering && (thrust || f.scroll > HOVER_DISTANCE)) f.hovering = false;
+
+  f.scroll += speedAtDistance(f.scroll) * dt;
+  cave.extendTo(f.scroll + WIDTH + SEGMENT * 2);
+  cave.trimBefore(f.scroll - SEGMENT * 2);
+  if (!f.hovering) stepGlider(f.glider, thrust, dt);
+
+  const x = f.scroll + PLAYER_X;
+  const y = f.glider.y;
+  const orbs = collectOrbs(cave.orbs, f.tally, x, y);
+  const crashed = hitsTunnel(cave, x, y, GLIDER_RADIUS) || hitsAnyObstacle(cave.obstacles, x, y, GLIDER_RADIUS, f.scroll);
+  return { crashed, orbs };
 }
