@@ -323,10 +323,10 @@ describe('reach', () => {
 
   it('every threshold and target is the number its description names', async () => {
     const { a } = await fresh();
-    const numbered = a.TROPHIES.filter((t) => t.threshold !== undefined || t.target !== undefined);
+    const numbered = a.TROPHIES.filter((t) => t.threshold !== undefined || t.target !== undefined || t.collects !== undefined);
     expect(numbered.length).toBeGreaterThan(20);
     for (const t of numbered) {
-      const n = (t.threshold ?? t.target)!;
+      const n = (t.threshold ?? t.target ?? t.collects)!;
       const named = (t.description.match(/\d[\d,]*/g) ?? []).map((s) => Number(s.replaceAll(',', '')));
       expect(named, `${t.id}: "${t.description}"`).toContain(n);
     }

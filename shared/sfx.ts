@@ -12,6 +12,22 @@ function master(): number {
   return s.muted ? 0 : Math.max(0, Math.min(1, s.volume));
 }
 
+/** The one node every sound goes through on its way out, carrying the master volume. */
+let masterNode: GainNode | null = null;
+
+/**
+ * Where a sound connects: the master node, made once per AudioContext, with the volume setting
+ * applied there rather than to every voice. A change of volume or a mute reaches it on the next sound.
+ */
+function output(ac: AudioContext): GainNode {
+  if (!masterNode || masterNode.context !== ac) {
+    masterNode = ac.createGain();
+    masterNode.connect(ac.destination);
+  }
+  masterNode.gain.setValueAtTime(master(), ac.currentTime);
+  return masterNode;
+}
+
 function audio(): AudioContext | null {
   if (master() <= 0) return null;
   try {
@@ -41,9 +57,9 @@ export function tone({ freq, toFreq, duration = 0.1, type = 'square', volume = 0
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t);
   if (toFreq) osc.frequency.exponentialRampToValueAtTime(toFreq, t + duration);
-  gain.gain.setValueAtTime(volume * master(), t);
+  gain.gain.setValueAtTime(volume, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-  osc.connect(gain).connect(ac.destination);
+  osc.connect(gain).connect(output(ac));
   osc.start(t);
   osc.stop(t + duration);
 }
@@ -75,9 +91,9 @@ export function noise(duration = 0.2, volume = 0.1): void {
   // Looping from a random point: bursts do not all sound alike, and one longer than the buffer still plays in full.
   src.loop = true;
   const gain = ac.createGain();
-  gain.gain.setValueAtTime(volume * master(), t);
+  gain.gain.setValueAtTime(volume, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-  src.connect(gain).connect(ac.destination);
+  src.connect(gain).connect(output(ac));
   src.start(t, Math.random() * NOISE_SECONDS);
   src.stop(t + duration);
 }

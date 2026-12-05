@@ -26,7 +26,7 @@ export type { Trophy, TrophyDef };
 const ARCADE_TROPHIES = [
   { id: 'arcade.all', title: 'Arcade Regular', description: 'Play every game in the arcade' },
   { id: 'arcade.plays', title: 'Insert Another Coin', description: 'Play 25 games', counter: 'arcade.plays', target: 25 },
-  { id: 'arcade.case', title: 'Trophy Case', description: 'Unlock 10 other trophies' },
+  { id: 'arcade.case', title: 'Trophy Case', description: 'Unlock 10 other trophies', collects: 10 },
   // Daily play, counted across every game with a daily challenge (see recordDailyPlay). The one-day
   // trophy asks for a fixed number, not "all of them", so a new daily game never makes it harder.
   { id: 'arcade.dailies', title: 'Daily Grind', description: 'Play 25 daily challenges, counting each game once a day', counter: 'arcade.dailies', target: 25 },
@@ -181,6 +181,15 @@ export function unlockedAt(id: string): number | undefined {
   return save.unlocked[id];
 }
 
+/**
+ * The trophies for collecting trophies (those with `collects`) that `unlocked` has earned but does
+ * not hold yet: each needs that many other trophies unlocked. Backup merges use it too.
+ */
+export function collectorsEarned(unlocked: Readonly<Record<string, number>>): string[] {
+  const held = Object.keys(unlocked);
+  return TROPHIES.filter((t) => t.collects !== undefined && !(t.id in unlocked) && held.filter((k) => k !== t.id).length >= t.collects).map((t) => t.id);
+}
+
 /** Unlocks a trophy. Returns true if it was newly unlocked (and notifies listeners, e.g. for a toast). */
 export function unlock(id: string): boolean {
   // No trophies in a run slowed by the speed assist (see runAssisted in frame.ts).
@@ -193,9 +202,8 @@ export function unlock(id: string): boolean {
   persist();
   recent.push(trophy);
   listeners.forEach((fn) => fn(trophy));
-  // Meta trophy: ten others unlocked.
-  const collection: ArcadeTrophyId = 'arcade.case';
-  if (id !== collection && Object.keys(save.unlocked).filter((k) => k !== collection).length >= 10) unlock(collection);
+  // Trophies for collecting trophies (Trophy Case): each says how many others it needs.
+  for (const id of collectorsEarned(save.unlocked)) unlock(id);
   return true;
 }
 

@@ -1,3 +1,4 @@
+import { collectorsEarned } from './achievements';
 import { GAME_MANIFESTS } from './game-manifests';
 import { normaliseTop, numberMap } from './saved-shapes';
 import { DEVICE_KEYS, isRecord, savedNumber, STORAGE_PREFIX as PREFIX } from './storage';
@@ -157,10 +158,6 @@ const numbers = numberMap;
 /** Every key of two saved sections, each once. */
 const keysOf = (a: unknown, b: unknown): string[] => [...new Set([...Object.keys(isRecord(a) ? a : {}), ...Object.keys(isRecord(b) ? b : {})])];
 
-/** The arcade-wide trophy for unlocking ten others, as shared/achievements.ts awards it. */
-const TROPHY_CASE = 'arcade.case';
-const TROPHY_CASE_NEEDS = 10;
-
 /**
  * Combines two trophies saves (see Save in shared/achievements.ts) so that nothing is lost and
  * merging the same backup again changes nothing:
@@ -178,9 +175,9 @@ function mergeTrophies(here: unknown, there: unknown): Record<string, unknown> {
   const unlockedB = numbers(b.unlocked);
   const unlocked: Record<string, number> = { ...unlockedB, ...unlockedA };
   for (const id of Object.keys(unlocked)) if (id in unlockedA && id in unlockedB) unlocked[id] = Math.min(unlockedA[id], unlockedB[id]);
-  // Ten trophies between the two saves earn Trophy Case, even if neither side had ten by itself:
-  // the game only checks that rule at the moment a trophy is unlocked.
-  if (!(TROPHY_CASE in unlocked) && Object.keys(unlocked).length >= TROPHY_CASE_NEEDS) unlocked[TROPHY_CASE] = Date.now();
+  // Enough trophies between the two saves earn Trophy Case, even if neither side had enough by
+  // itself: the game only checks that rule at the moment a trophy is unlocked.
+  for (const id of collectorsEarned(unlocked)) unlocked[id] = Date.now();
 
   const countersA = numbers(a.counters);
   const countersB = numbers(b.counters);

@@ -11,6 +11,8 @@ export interface TrophyDef {
    * current value with `reach(id, value)`, so the number is written once, beside the description.
    */
   threshold?: number;
+  /** Unlocks automatically once this many other trophies are unlocked (a trophy for collecting trophies). */
+  collects?: number;
 }
 
 export interface Trophy extends TrophyDef {
