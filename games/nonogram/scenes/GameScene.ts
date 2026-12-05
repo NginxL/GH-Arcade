@@ -9,18 +9,18 @@ import {
   type DifficultyId,
   GAME_ID,
   GUIDE_EVERY,
-  SPEED_TROPHY_SECONDS,
   WIDTH,
   WIN_END_DELAY_MS,
   WIN_WAVE_MS,
 } from '../config';
-import { BLANK, clueStatus, clueTotal, colOf, FILLED, isSolved, rowOf } from '../clues';
+import { BLANK, clueStatus, clueTotal, colOf, FILLED, rowOf } from '../clues';
 import { EXTRA_CONTROLS } from '../controls';
+import { filledAfter, keepsProgress, solveOutcome, solveReport, solveSeconds, solvesPuzzle } from '../flow';
 import { generatePuzzle, type Puzzle } from '../generator';
 import { clueWidth, type Layout, layoutFor, shownClues } from '../layout';
 import { beginStroke, cellsBetween, lockToAxis, type Stroke, strokeResult, type Tool } from '../paint';
 import { clearSavedGame, loadSavedGame, puzzleFromPicture, type SavedGame, saveGame } from '../saved';
-import { formatTime, saveSolveTime, winScore } from '../scoring';
+import { formatTime, saveSolveTime } from '../scoring';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { clockMs, frameMs } from '../../../shared/frame';
@@ -326,7 +326,7 @@ export class GameScene extends Phaser.Scene {
    * solved one, and a replay of an earlier day's daily are not kept.
    */
   private saveProgress(): void {
-    if (!this.started || this.finished || this.daily?.past) return;
+    if (!keepsProgress(this.started, this.finished, this.daily?.past === true)) return;
     saveGame({ difficulty: this.diff.id, day: this.daily?.day ?? null, elapsedMs: this.elapsedMs, picture: this.puzzle.picture, cells: this.cells });
   }
 
@@ -358,8 +358,7 @@ export class GameScene extends Phaser.Scene {
     if (after === before) return;
     this.started = true;
     this.cells[index] = after;
-    if (before === FILLED) this.filled--;
-    if (after === FILLED) this.filled++;
+    this.filled = filledAfter(this.filled, before, after);
     this.showCell(index, true);
     if (after === FILLED) tone({ freq: 740, toFreq: 980, duration: 0.045, type: 'triangle', volume: 0.045 });
     else if (after === BLANK) tone({ freq: 360, toFreq: 250, duration: 0.045, type: 'triangle', volume: 0.035 });
@@ -368,7 +367,7 @@ export class GameScene extends Phaser.Scene {
     this.refreshCol(c);
     this.updateHud();
     // Only a change to the filled cells can finish the puzzle, and only at the right count.
-    if ((before === FILLED || after === FILLED) && this.filled === this.total && isSolved(this.cells, n, this.puzzle.clues)) this.win();
+    if (solvesPuzzle(before, after, this.filled, this.total, this.cells, n, this.puzzle.clues)) this.win();
     else this.saveProgress();
   }
 
@@ -427,13 +426,14 @@ export class GameScene extends Phaser.Scene {
     this.cursor.clearHover();
     this.cursor.hide();
     this.drawFocus();
-    const seconds = Math.floor(this.elapsedMs / 1000);
+    const seconds = solveSeconds(this.elapsedMs);
     const id = this.diff.id;
+    const outcome = solveOutcome(id, seconds, this.daily !== null);
     // Daily puzzles have their own results; the best times are for the sizes picked on the menu.
-    const isBest = !this.daily && saveSolveTime(id, seconds);
+    const isBest = outcome.recordsBest && saveSolveTime(id, seconds);
     unlock('nonogram.solve');
-    if (id === 'hard') unlock('nonogram.hard');
-    if (id === 'medium' && seconds <= SPEED_TROPHY_SECONDS) unlock('nonogram.speed');
+    if (outcome.hard) unlock('nonogram.hard');
+    if (outcome.speed) unlock('nonogram.speed');
     addCounter('nonogram.solved');
     this.updateHud();
     this.showPicture();
@@ -452,8 +452,8 @@ export class GameScene extends Phaser.Scene {
         });
       }
     }
-    const detail = isBest ? `NEW BEST TIME ${formatTime(seconds)} ON ${this.diff.label}` : `${this.diff.label} SOLVED IN ${formatTime(seconds)}`;
-    endRun(this, { gameId: GAME_ID, score: winScore(this.diff, seconds), detail, ...dailyOutcome(this.daily) }, WIN_END_DELAY_MS);
+    const { score, detail } = solveReport(this.diff, seconds, isBest);
+    endRun(this, { gameId: GAME_ID, score, detail, ...dailyOutcome(this.daily) }, WIN_END_DELAY_MS);
   }
 
   /** The finished picture on its own: the X marks go, the grid fades back, and the cells light up in a wave from the middle. */

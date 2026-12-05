@@ -20,7 +20,8 @@ import {
 } from '../config';
 import { plateTexture, sourceTexture, wireTexture, type WireState } from '../art';
 import { type Board, generateBoard, isSolved, litTiles, powerDepths, type Shape, shapeOf, turnTile } from '../board';
-import { boardScore, boardSize, formatClock, isTidy, timeBonus } from '../scoring';
+import { clockRuns, nextBoardDue, type Phase, runDetail, solveOutcome, tickClock } from '../flow';
+import { boardSize, formatClock } from '../scoring';
 import { getHighScore, trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameMs } from '../../../shared/frame';
@@ -38,9 +39,6 @@ const HUD_CAPTION_Y = 16;
 const HUD_VALUE_Y = 40;
 /** The middle of each HUD column. */
 const HUD_X = { board: 240, score: 350, time: 470, turns: 570, button: 705 };
-
-/** Where a run is: turning tiles, watching a solved board light up, or out of time. */
-type Phase = 'play' | 'sweep' | 'over';
 
 /**
  * Neon Circuit: turn the wire tiles until power from the source reaches every one. Solved boards
@@ -338,15 +336,13 @@ export class GameScene extends Phaser.Scene {
     this.drawCursor();
     const { board } = this;
     const tiles = board.masks.length;
-    const gained = boardScore({ tiles, seconds: this.boardMs / 1000, turns: this.turns, par: board.par });
+    const { gained, seconds, tidy } = solveOutcome({ boardNo: this.boardNo, tiles, boardMs: this.boardMs, turns: this.turns, par: board.par });
     this.score += gained;
-    const next = boardSize(this.boardNo + 1);
-    const seconds = timeBonus(next.cols * next.rows);
     this.timeLeft += seconds;
 
     unlock('circuit.first');
     reach('circuit.run', this.solved);
-    if (isTidy(this.turns, board.par)) unlock('circuit.tidy');
+    if (tidy) unlock('circuit.tidy');
     addCounter('circuit.tiles', tiles);
 
     // The board turns green outward from the source, one ring of tiles after another.
@@ -370,7 +366,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.updateHud();
     this.time.delayedCall(sweepMs + NEXT_BOARD_DELAY_MS, () => {
-      if (this.phase === 'sweep') this.loadBoard(this.boardNo + 1);
+      if (nextBoardDue(this.phase)) this.loadBoard(this.boardNo + 1);
     });
   }
 
@@ -396,8 +392,7 @@ export class GameScene extends Phaser.Scene {
     showBanner(this, 'TIME UP', NEON.pink, HEIGHT / 2);
     tone({ freq: 330, toFreq: 60, duration: 0.6, type: 'sawtooth', volume: 0.07 });
     impact(this, this.controls, 220, 0.006);
-    const detail = `${this.solved} BOARD${this.solved === 1 ? '' : 'S'} SOLVED`;
-    endRun(this, { gameId: GAME_ID, score: this.score, detail, ...dailyOutcome(this.daily) }, END_DELAY_MS);
+    endRun(this, { gameId: GAME_ID, score: this.score, detail: runDetail(this.solved), ...dailyOutcome(this.daily) }, END_DELAY_MS);
   }
 
   // ---------------------------------------------------------------- loop
@@ -408,10 +403,11 @@ export class GameScene extends Phaser.Scene {
     this.clock += dt;
     if (this.phase === 'play') this.handleKeys(dt);
     // A turn just above may have solved the board, which stops the clock until the next one is up.
-    if (this.phase === 'play' && this.started) {
-      this.boardMs += dt;
-      this.timeLeft -= dt / 1000;
-      if (this.timeLeft <= 0) {
+    if (clockRuns(this.phase, this.started)) {
+      const { timeLeft, boardMs, up } = tickClock({ timeLeft: this.timeLeft, boardMs: this.boardMs }, dt);
+      this.timeLeft = timeLeft;
+      this.boardMs = boardMs;
+      if (up) {
         this.timeUp();
       } else if (Math.ceil(this.timeLeft) !== this.shownSecond) {
         this.updateHud();
