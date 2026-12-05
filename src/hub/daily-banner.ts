@@ -1,7 +1,9 @@
 import type { GameEntry } from '../../games/registry';
-import { msUntilNextDaily, playedDaily, waitText } from '../../shared/rng';
+import { dailySeed, getDailyBest, msUntilNextDaily, playedDaily, waitText } from '../../shared/rng';
+import { openSharePanel } from '../../shared/share-panel';
+import { shareResult } from '../../shared/share';
 import { cardHref } from './cards';
-import { dailiesToday, dailiesTodayText } from './dailies-today';
+import { dailyResultsText, dailiesToday, dailiesTodayText } from './dailies-today';
 import { escapeHtml } from './html';
 
 /**
@@ -15,9 +17,37 @@ import { escapeHtml } from './html';
 export function initDailyBanner(render: () => void, dailyGames: readonly GameEntry[]): () => void {
   const banner = document.querySelector<HTMLParagraphElement>('#next-daily')!;
   const summary = document.createElement('span');
+  const share = document.createElement('button');
+  share.type = 'button';
+  share.id = 'share-dailies';
+  share.className = 'text-button daily-share';
+  share.textContent = "Share today's results";
   const left = document.createElement('span');
   left.className = 'dailies-left';
-  banner.replaceChildren(summary, left);
+  banner.replaceChildren(summary, share, left);
+
+  let panelOpen = false;
+  share.addEventListener('click', async () => {
+    if (panelOpen || share.disabled) return;
+    const day = dailySeed();
+    const results = dailyGames
+      .filter((game) => playedDaily(game.slug, day))
+      .map((game) => ({ title: game.title, score: getDailyBest(game.slug, day) }));
+    const text = dailyResultsText(day, dailyGames.length, results);
+    const url = window.location.origin + window.location.pathname;
+
+    share.disabled = true;
+    const outcome = await shareResult(text, url);
+    share.disabled = false;
+    if (outcome !== 'failed') return;
+
+    // A gamepad press or a denied browser share reaches the copy panel instead.
+    panelOpen = true;
+    openSharePanel(text, url, () => {
+      panelOpen = false;
+      share.focus();
+    });
+  });
 
   // The line is redrawn every minute and on every keystroke in the search box, so the links are
   // only rebuilt when they change: one that has the focus keeps it.

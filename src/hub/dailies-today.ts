@@ -24,3 +24,20 @@ export function dailiesToday(games: readonly GameEntry[], playedToday: (slug: st
 export function dailiesTodayText({ total, played }: Pick<DailiesToday, 'total' | 'played'>): string {
   return played >= total ? `Dailies today: all ${total} played` : `Dailies today: ${played} of ${total} played`;
 }
+
+export interface DailyResult {
+  title: string;
+  score: number;
+}
+
+/** The compact title used in a share line, matching the daily summary's game names. */
+function shortGameTitle(title: string): string {
+  return title.startsWith('Neon ') ? title.slice(5) : title;
+}
+
+/** One shareable summary in game order, including played runs whose best score is zero. */
+export function dailyResultsText(day: string, total: number, results: readonly DailyResult[]): string {
+  const scores = results.map(({ title, score }) => `${shortGameTitle(title)} ${score.toLocaleString('en-US')}`).join(', ');
+  const detail = scores || 'no dailies played yet';
+  return `GH Arcade dailies ${day}: ${detail} (${results.length} of ${total})`;
+}
