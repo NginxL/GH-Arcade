@@ -79,3 +79,5 @@ export const SPEED_TROPHY_SECONDS = 180;
 
 /** Saved best times, one per difficulty, in whole seconds. */
 export const BEST_TIMES_KEY = 'nonogram:best-times';
+/** The saved unfinished puzzle, so a closed tab does not lose it (see saved.ts). */
+export const BOARD_KEY = 'nonogram:board';

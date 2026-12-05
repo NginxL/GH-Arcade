@@ -1,12 +1,16 @@
 import type { SaveKeyMerge } from '../../shared/backup';
 import type { TrophyDef } from '../../shared/trophy-types';
-import { BEST_TIMES_KEY } from './config';
+import { BEST_TIMES_KEY, BOARD_KEY } from './config';
 
 /** The best time per difficulty, cleared with the arcade's best scores. */
 export const BEST_KEYS = [BEST_TIMES_KEY];
 
-/** What this game saves for itself, so backups carry it: the fastest clear per difficulty. */
-export const SAVE_KEYS: Record<string, SaveKeyMerge> = { [BEST_TIMES_KEY]: 'lower' };
+/**
+ * What this game saves for itself, so backups carry it: the fastest clear per difficulty, and the
+ * unfinished board. A board is not a record, so its merge rule is only a formality: two different
+ * boards merged field by field fail the board's checksum and are dropped (see saved.ts).
+ */
+export const SAVE_KEYS: Record<string, SaveKeyMerge> = { [BEST_TIMES_KEY]: 'lower', [BOARD_KEY]: 'higher' };
 
 /**
  * This game's trophies. The arcade collects every games/<slug>/trophies.ts automatically, so adding

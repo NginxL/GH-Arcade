@@ -19,13 +19,14 @@ import { EXTRA_CONTROLS } from '../controls';
 import { generatePuzzle, type Puzzle } from '../generator';
 import { clueWidth, type Layout, layoutFor, shownClues } from '../layout';
 import { beginStroke, cellsBetween, lockToAxis, type Stroke, strokeResult, type Tool } from '../paint';
+import { clearSavedGame, loadSavedGame, puzzleFromPicture, type SavedGame, saveGame } from '../saved';
 import { formatTime, saveSolveTime, winScore } from '../scoring';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { clockMs, frameMs } from '../../../shared/frame';
 import { GridCursor } from '../../../shared/grid-cursor';
 import { PauseController } from '../../../shared/pause';
-import { createRng, dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
+import { createRng, dailyOutcome, dailyRng, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { playNotes, tone } from '../../../shared/sfx';
 import { burstEmitter, dailyHudLabel, fadeInScene, hex, HUD_COLOR, hudText, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
@@ -49,6 +50,8 @@ export class GameScene extends Phaser.Scene {
   private diff: Difficulty = DIFFICULTIES.easy;
   /** The daily challenge being played, or null in a normal game. */
   private daily: DailyRun | null = null;
+  /** The unfinished puzzle this run carries on from (CONTINUE on the menu), or null for a new one. */
+  private resumed: SavedGame | null = null;
   private puzzle!: Puzzle;
   private size = 5;
   /** What the player has put down: BLANK, FILLED or MARKED per cell, row by row. */
@@ -92,11 +95,19 @@ export class GameScene extends Phaser.Scene {
     super(SCENE.game);
   }
 
-  init(data: { difficulty?: DifficultyId; daily?: boolean } = {}): void {
-    // Daily challenge: one seeded puzzle for everyone today.
-    this.daily = dailyRunFrom(data, GAME_ID);
-    const id = this.daily ? DAILY_DIFFICULTY : data.difficulty && data.difficulty in DIFFICULTIES ? data.difficulty : 'easy';
-    this.diff = DIFFICULTIES[id];
+  init(data: { difficulty?: DifficultyId; daily?: boolean; resume?: boolean } = {}): void {
+    this.resumed = data.resume ? loadSavedGame() : null;
+    if (this.resumed) {
+      // A saved daily puzzle is always today's (see gameFromSaved), whatever day the page address names.
+      const { day, difficulty } = this.resumed;
+      this.daily = day === null ? null : { day, past: false, rng: (part) => dailyRng(GAME_ID, day, part) };
+      this.diff = DIFFICULTIES[difficulty];
+    } else {
+      // Daily challenge: one seeded puzzle for everyone today.
+      this.daily = dailyRunFrom(data, GAME_ID);
+      const id = this.daily ? DAILY_DIFFICULTY : data.difficulty && data.difficulty in DIFFICULTIES ? data.difficulty : 'easy';
+      this.diff = DIFFICULTIES[id];
+    }
     this.size = this.diff.size;
     this.cells = [];
     this.filled = 0;
@@ -117,9 +128,25 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     fadeInScene(this);
     const n = this.size;
-    const next = this.daily ? this.daily.rng('puzzle').next : createRng(Math.floor(Math.random() * 0x100000000)).next;
-    this.puzzle = generatePuzzle(this.diff, next);
-    this.cells = new Array<number>(n * n).fill(BLANK);
+    if (this.resumed && !this.daily) {
+      this.puzzle = puzzleFromPicture(this.resumed.picture, n);
+    } else {
+      const next = this.daily ? this.daily.rng('puzzle').next : createRng(Math.floor(Math.random() * 0x100000000)).next;
+      this.puzzle = generatePuzzle(this.diff, next);
+      // A saved daily puzzle must be the puzzle everyone has today, or it is not carried on.
+      if (this.resumed && !this.resumed.picture.every((cell, i) => cell === this.puzzle.picture[i])) this.resumed = null;
+    }
+    const saved = this.resumed;
+    if (saved) {
+      this.cells = [...saved.cells];
+      this.filled = this.cells.filter((cell) => cell === FILLED).length;
+      this.elapsedMs = saved.elapsedMs;
+      this.started = true;
+    } else {
+      this.cells = new Array<number>(n * n).fill(BLANK);
+      // A new puzzle: the unfinished one, if any, has been given up for it.
+      clearSavedGame();
+    }
     this.total = clueTotal(this.puzzle.clues.rows);
     this.L = layoutFor(n, this.puzzle.clues);
     this.cursor.setSize(n, n);
@@ -143,9 +170,18 @@ export class GameScene extends Phaser.Scene {
     this.buildHud();
 
     this.controls = new ArcadeControls(this, EXTRA_CONTROLS);
-    this.pause = new PauseController(this, this.controls, { canPause: () => !this.finished });
+    this.pause = new PauseController(this, this.controls, {
+      canPause: () => !this.finished,
+      // Pausing (the page being hidden pauses too) is the last moment to write down the time played.
+      onChange: (paused) => {
+        if (paused) this.saveProgress();
+      },
+      // Stated here because a run carried on from a save was started with `resume`, and RESTART means a new puzzle.
+      restartData: this.daily ? { daily: true } : { difficulty: this.diff.id },
+    });
     this.bindPointer();
 
+    if (saved) for (let i = 0; i < n * n; i++) this.showCell(i, false);
     for (let i = 0; i < n; i++) {
       this.refreshRow(i);
       this.refreshCol(i);
@@ -284,6 +320,16 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- moves
 
+  /**
+   * Writes the unfinished puzzle down, so it can be carried on after the page closes. Called when a
+   * cell changes and when the game pauses, never per frame. A puzzle the player has not touched, a
+   * solved one, and a replay of an earlier day's daily are not kept.
+   */
+  private saveProgress(): void {
+    if (!this.started || this.finished || this.daily?.past) return;
+    saveGame({ difficulty: this.diff.id, day: this.daily?.day ?? null, elapsedMs: this.elapsedMs, picture: this.puzzle.picture, cells: this.cells });
+  }
+
   /** Carries a pointer stroke on to the cell under the pointer, along the row or column it set off on. */
   private dragTo(x: number, y: number): void {
     const d = this.drag;
@@ -323,6 +369,7 @@ export class GameScene extends Phaser.Scene {
     this.updateHud();
     // Only a change to the filled cells can finish the puzzle, and only at the right count.
     if ((before === FILLED || after === FILLED) && this.filled === this.total && isSolved(this.cells, n, this.puzzle.clues)) this.win();
+    else this.saveProgress();
   }
 
   private toggleTool(): void {
@@ -374,6 +421,7 @@ export class GameScene extends Phaser.Scene {
 
   private win(): void {
     this.finished = true;
+    clearSavedGame();
     this.drag = null;
     this.keyStroke = null;
     this.cursor.clearHover();

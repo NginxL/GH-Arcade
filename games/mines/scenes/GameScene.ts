@@ -38,13 +38,14 @@ import {
   wrongFlags,
 } from '../board';
 import { EXTRA_CONTROLS } from '../controls';
+import { clearSavedGame, loadSavedGame, type SavedGame, saveGame } from '../saved';
 import { formatTime, lossScore, saveClearTime, winScore } from '../scoring';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { clockMs, frameMs } from '../../../shared/frame';
 import { GridCursor } from '../../../shared/grid-cursor';
 import { PauseController } from '../../../shared/pause';
-import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
+import { dailyOutcome, dailyRng, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { getSettings } from '../../../shared/settings';
 import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
@@ -65,6 +66,8 @@ export class GameScene extends Phaser.Scene {
   private diff: Difficulty = DIFFICULTIES.easy;
   /** The daily challenge being played, or null in a normal game. */
   private daily: DailyRun | null = null;
+  /** The unfinished game this run carries on from (CONTINUE on the menu), or null for a new board. */
+  private resumed: SavedGame | null = null;
   private board!: Board;
 
   /** Cell size and the board's top-left corner, in pixels. */
@@ -116,11 +119,19 @@ export class GameScene extends Phaser.Scene {
     super(SCENE.game);
   }
 
-  init(data: { difficulty?: DifficultyId; daily?: boolean } = {}): void {
-    // Daily challenge: one seeded board for everyone today, opened at the same starting cell.
-    this.daily = dailyRunFrom(data, GAME_ID);
-    const id = this.daily ? DAILY_DIFFICULTY : data.difficulty && data.difficulty in DIFFICULTIES ? data.difficulty : 'easy';
-    this.diff = DIFFICULTIES[id];
+  init(data: { difficulty?: DifficultyId; daily?: boolean; resume?: boolean } = {}): void {
+    this.resumed = data.resume ? loadSavedGame() : null;
+    if (this.resumed) {
+      // A saved daily board is always today's (see gameFromSaved), whatever day the page address names.
+      const { day, difficulty } = this.resumed;
+      this.daily = day === null ? null : { day, past: false, rng: (part) => dailyRng(GAME_ID, day, part) };
+      this.diff = DIFFICULTIES[difficulty];
+    } else {
+      // Daily challenge: one seeded board for everyone today, opened at the same starting cell.
+      this.daily = dailyRunFrom(data, GAME_ID);
+      const id = this.daily ? DAILY_DIFFICULTY : data.difficulty && data.difficulty in DIFFICULTIES ? data.difficulty : 'easy';
+      this.diff = DIFFICULTIES[id];
+    }
     this.cursor.reset();
     this.flagMode = false;
     this.placedFlag = false;
@@ -154,11 +165,25 @@ export class GameScene extends Phaser.Scene {
       const seeded = seededBoard(this.diff, this.daily.rng('board').next);
       this.board = seeded.board;
       start = seeded.start;
+      // A saved daily board must be the board everyone has today, or it is not carried on.
+      if (this.resumed && !this.resumed.board.mines.every((mine, i) => mine === seeded.board.mines[i])) this.resumed = null;
     } else {
       this.board = createBoard(this.diff);
     }
+    const saved = this.resumed;
+    if (saved) {
+      this.board = saved.board;
+      start = -1;
+      this.elapsedMs = saved.elapsedMs;
+      this.placedFlag = saved.placedFlag;
+      this.started = true;
+    } else {
+      // A new board: the unfinished one, if any, has been given up for it.
+      clearSavedGame();
+    }
     const size = cols * rows;
-    this.revealAt = new Array<number>(size).fill(0);
+    // A carried-on board shows its opened cells at once, with no reveal flash.
+    this.revealAt = new Array<number>(size).fill(saved ? -REVEAL_MS : 0);
     this.detonated = new Array<boolean>(size).fill(false);
     this.cursor.setSize(cols, rows);
     this.cursor.moveToIndex(start >= 0 ? start : Math.floor(rows / 2) * cols + Math.floor(cols / 2));
@@ -179,11 +204,27 @@ export class GameScene extends Phaser.Scene {
     this.buildHud();
 
     this.controls = new ArcadeControls(this, EXTRA_CONTROLS);
-    this.pause = new PauseController(this, this.controls, { canPause: () => !this.finished });
+    this.pause = new PauseController(this, this.controls, {
+      canPause: () => !this.finished,
+      // Pausing (the page being hidden pauses too) is the last moment to write down the time played.
+      onChange: (paused) => {
+        if (paused) this.saveProgress();
+      },
+      // Stated here because a run carried on from a save was started with `resume`, and RESTART means a new board.
+      restartData: this.daily ? { daily: true } : { difficulty: this.diff.id },
+    });
     this.bindPointer();
 
     // The daily board opens at its seeded start, so everyone begins from the same position.
     if (start >= 0) this.applyMove(reveal(this.board, start));
+    if (saved) {
+      for (let i = 0; i < size; i++) {
+        const n = this.board.counts[i];
+        if (!this.board.revealed[i] || n === 0) continue;
+        const [x, y] = this.centre(i);
+        this.numbers[i] = this.add.image(x, y, this.digitKey(n)).setDepth(2);
+      }
+    }
     this.updateHud();
   }
 
@@ -287,6 +328,16 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- moves
 
+  /**
+   * Writes the unfinished board down, so it can be carried on after the page closes. Called when the
+   * board changes and when the game pauses, never per frame. A board the player has not touched, a
+   * finished one, and a replay of an earlier day's daily are not kept.
+   */
+  private saveProgress(): void {
+    if (!this.started || this.finished || this.daily?.past) return;
+    saveGame({ difficulty: this.diff.id, day: this.daily?.day ?? null, elapsedMs: this.elapsedMs, placedFlag: this.placedFlag, board: this.board });
+  }
+
   private primaryAt(index: number): void {
     const { board } = this;
     if (board.flagged[index] || (board.revealed[index] && !canChord(board, index))) {
@@ -310,6 +361,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.dirty = true;
     this.updateHud();
+    this.saveProgress();
   }
 
   private toggleFlagMode(): void {
@@ -345,6 +397,7 @@ export class GameScene extends Phaser.Scene {
     if (opened.length > 8) tone({ freq: 260, toFreq: Math.min(1800, 500 + opened.length * 8), duration: 0.28, type: 'sine', volume: 0.05 });
     this.updateHud();
     if (this.board.status === 'won') this.win();
+    else this.saveProgress();
   }
 
   // ---------------------------------------------------------------- loop
@@ -429,6 +482,7 @@ export class GameScene extends Phaser.Scene {
 
   private lose(): void {
     this.finished = true;
+    clearSavedGame();
     this.cancelPress();
     this.cursor.clearHover();
     this.cursor.hide();
@@ -474,6 +528,7 @@ export class GameScene extends Phaser.Scene {
 
   private win(): void {
     this.finished = true;
+    clearSavedGame();
     this.cancelPress();
     this.cursor.clearHover();
     this.cursor.hide();

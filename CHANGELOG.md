@@ -17,6 +17,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Neon Pinball has a second table, Cascade: pick Classic or Cascade on the menu. Cascade has sloping lanes and a diagonal run of bumpers. Both tables share one best score.
 - Neon Breakout has a level editor: pick EDITOR on the menu, paint bricks of 1 to 3 hits with mouse, touch, keyboard or gamepad, then play your level. Custom levels do not count for best scores or trophies.
 - Game speed assist: slow every game to 85% or 70% from Settings on the hub or a game's pause menu. A slowed run is marked as an assist run and sets no best scores, daily results or trophies.
+- Neon Mines and Neon Nonogram keep an unfinished board when the page closes: the menu offers CONTINUE, with the time already played. A daily board is offered only on its own day.
 
 ### Changed
 

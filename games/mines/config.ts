@@ -69,3 +69,5 @@ export const SPEED_TROPHY_SECONDS = 30;
 
 /** Saved best times, one per difficulty, in whole seconds. */
 export const BEST_TIMES_KEY = 'mines:best-times';
+/** The saved unfinished board, so a closed tab does not lose it (see saved.ts). */
+export const BOARD_KEY = 'mines:board';

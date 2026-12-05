@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DIFFICULTIES, DIFFICULTY_ORDER, GAME_ID, HEIGHT, WIDTH } from '../config';
+import { loadSavedGame } from '../saved';
 import { formatTime, loadBestTimes } from '../scoring';
 import { DAILY_MODE_LABEL } from '../../../shared/rng';
 import { buildMenu, SCENE } from '../../../shared/scenes';
@@ -14,20 +15,47 @@ export class MenuScene extends Phaser.Scene {
     super(SCENE.menu);
   }
 
-  create(): void {
+  /**
+   * With an unfinished board saved, the menu first asks whether to carry it on: CONTINUE or NEW GAME.
+   * Both come back to this scene with their choice, since the menu's modes all start one scene.
+   */
+  create(data: { resume?: boolean; fresh?: boolean } = {}): void {
+    const { resume, fresh } = data;
+    // Phaser keeps a scene's data for a later start that passes none (MAIN MENU on the pause screen),
+    // so a choice is used once.
+    data.resume = data.fresh = false;
+    if (resume) {
+      this.scene.start(SCENE.game, { resume: true });
+      return;
+    }
     this.drawField();
+    const saved = fresh ? null : loadSavedGame();
 
     buildMenu(this, {
       gameId: GAME_ID,
       title: ['NEON', 'MINES'],
       colors: [NEON.green, NEON.pink],
       help: `Mouse: left reveal, right flag    Touch: tap reveal, hold or FLAG mode to flag\n${helpKeys(['left', 'right', 'up', 'down'], 'Arrows')} move    ${helpKeys('action', 'Space')} reveal    ${helpKeys('alt', 'X')} / F flag    T flag mode    Pad: A / B, X mode    Pause: ${helpKeys('pause', 'P')} / Start`,
+      startScene: saved ? SCENE.menu : SCENE.game,
       // The daily board is the same for everyone on a given (UTC) date; "?mode=daily" opens on it.
-      modes: [
-        ...DIFFICULTY_ORDER.map((id) => ({ label: DIFFICULTIES[id].label, data: { difficulty: id } })),
-        { label: DAILY_MODE_LABEL, data: { daily: true } },
-      ],
+      modes: saved
+        ? [
+            { label: 'CONTINUE', data: { resume: true } },
+            { label: 'NEW GAME', data: { fresh: true } },
+          ]
+        : [
+            ...DIFFICULTY_ORDER.map((id) => ({ label: DIFFICULTIES[id].label, data: { difficulty: id } })),
+            { label: DAILY_MODE_LABEL, data: { daily: true } },
+          ],
     });
+
+    if (saved) {
+      const what = saved.day === null ? DIFFICULTIES[saved.difficulty].label : DAILY_MODE_LABEL;
+      this.add
+        .text(WIDTH / 2, 352, `UNFINISHED BOARD   ${what}   ${formatTime(saved.elapsedMs / 1000)}`, HUD_LABEL_STYLE)
+        .setOrigin(0.5);
+      return;
+    }
 
     const times = loadBestTimes();
     const line = DIFFICULTY_ORDER.filter((id) => times[id] !== undefined)
