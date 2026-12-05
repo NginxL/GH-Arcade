@@ -11,7 +11,7 @@ describe('defaults', () => {
     installMemoryStorage();
     installWindow(false);
     const { settings } = await freshModules();
-    expect(settings.getSettings()).toEqual({ volume: 0.8, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
+    expect(settings.getSettings()).toEqual({ volume: 0.8, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, seatBindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
   });
 
   it('reduced motion follows the OS preference', async () => {
@@ -40,7 +40,7 @@ describe('loading', () => {
     installMemoryStorage({ [KEY]: JSON.stringify({ volume: 7, muted: 'yes', palette: 'x', bindings: [1, 2] }) });
     installWindow();
     const { settings } = await freshModules();
-    expect(settings.getSettings()).toEqual({ volume: 1, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
+    expect(settings.getSettings()).toEqual({ volume: 1, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, seatBindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
   });
 
   it('keeps only well-formed bindings', async () => {
@@ -57,6 +57,29 @@ describe('loading', () => {
     installWindow();
     const { settings } = await freshModules();
     expect(settings.getSettings().bindings).toEqual({ up: { code: 87, label: 'W'.repeat(24) } });
+  });
+
+  it('keeps only well-formed seat keys, for real seats and seat actions', async () => {
+    const seatBindings = {
+      1: { left: { code: 74, label: 'J' }, right: { code: 1e9, label: 'X' }, up: { code: 37.5, label: 'U' }, down: { code: 0, label: 'D' }, action: { code: 75 }, pause: { code: 80, label: 'P' } },
+      2: { alt: { code: 76, label: 'L'.repeat(200) }, nonsense: { code: 70, label: 'F' } },
+      3: { left: { code: 70, label: 'F' } },
+    };
+    installMemoryStorage({ [KEY]: JSON.stringify({ seatBindings }) });
+    installWindow();
+    const { settings } = await freshModules();
+    expect(settings.getSettings().seatBindings).toEqual({ 1: { left: { code: 74, label: 'J' } }, 2: { alt: { code: 76, label: 'L'.repeat(24) } } });
+  });
+
+  it('ignores seat keys that are not a map of seats', async () => {
+    installMemoryStorage({ [KEY]: JSON.stringify({ seatBindings: [1, 2] }) });
+    installWindow();
+    let { settings } = await freshModules();
+    expect(settings.getSettings().seatBindings).toEqual({});
+
+    installMemoryStorage({ [KEY]: JSON.stringify({ seatBindings: { 1: 'wasd', 2: { left: { code: 74, label: 'J' } } } }) });
+    ({ settings } = await freshModules());
+    expect(settings.getSettings().seatBindings).toEqual({ 2: { left: { code: 74, label: 'J' } } });
   });
 });
 
@@ -219,7 +242,7 @@ describe('resetSettings', () => {
     const fn = vi.fn();
     settings.onSettingsChange(fn);
     const reset = settings.resetSettings();
-    expect(reset).toEqual({ volume: 0.8, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
+    expect(reset).toEqual({ volume: 0.8, muted: false, reducedMotion: false, palette: 'neon', bindings: {}, seatBindings: {}, padBindings: {}, rumble: true, touch: TOUCH, gameSpeed: 1 });
     expect(fn).toHaveBeenCalledTimes(1);
   });
 });
@@ -363,5 +386,82 @@ describe('rebinding clashes', () => {
     settings.updateSettings({ padBindings: { pause: { button: 4 }, mute: { button: 9 } } });
     expect(settings.padRestoreBlocker('pause')).toBe('mute');
     expect(settings.padRestoreBlocker('mute')).toBeUndefined();
+  });
+});
+
+describe('seat keys for two-player modes', () => {
+  async function fresh() {
+    installMemoryStorage();
+    installWindow();
+    return (await freshModules()).settings;
+  }
+
+  it('uses each seat half of the keyboard until a seat key is changed, and keeps the change across a reload', async () => {
+    let settings = await fresh();
+    expect(settings.seatKeyCodesFor(1, 'up')).toEqual([87]);
+    expect(settings.seatKeyCodesFor(2, 'action')).toEqual([13]);
+    settings.updateSettings({ seatBindings: { 1: { up: { code: 73, label: 'I' } } } });
+    expect(settings.seatKeyCodesFor(1, 'up')).toEqual([73]);
+    // The other seat, and the solo keys, keep their own.
+    expect(settings.seatKeyCodesFor(2, 'up')).toEqual([38]);
+    expect(settings.keyCodesFor('up')).toEqual([38, 87]);
+    ({ settings } = await freshModules());
+    expect(settings.seatKeyCodesFor(1, 'up')).toEqual([73]);
+  });
+
+  it('finds the seat action or shared action a key already belongs to', async () => {
+    const settings = await fresh();
+    // W is player 1's up and the arrows are player 2's; K is free.
+    expect(settings.seatKeyClash(2, 'up', 87)).toEqual({ seat: 1, action: 'up' });
+    expect(settings.seatKeyClash(1, 'left', 39)).toEqual({ seat: 2, action: 'right' });
+    expect(settings.seatKeyClash(1, 'up', 75)).toBeUndefined();
+    // A seat action never clashes with itself.
+    expect(settings.seatKeyClash(1, 'up', 87)).toBeUndefined();
+    // Pause and Mute keep their default keys, and a rebound one, in two-player modes.
+    expect(settings.seatKeyClash(1, 'up', 80)).toEqual({ action: 'pause' });
+    expect(settings.seatKeyClash(1, 'up', 77)).toEqual({ action: 'mute' });
+    settings.updateSettings({ bindings: { pause: { code: 75, label: 'K' } } });
+    expect(settings.seatKeyClash(1, 'up', 75)).toEqual({ action: 'pause' });
+    expect(settings.seatKeyClash(1, 'up', 80)).toEqual({ action: 'pause' });
+  });
+
+  it('frees a seat default key once that seat action moves, and takes the new key', async () => {
+    const settings = await fresh();
+    settings.updateSettings({ seatBindings: { 1: { up: { code: 73, label: 'I' } } } });
+    // W is free now, and I is taken by player 1's up.
+    expect(settings.seatKeyClash(2, 'up', 87)).toBeUndefined();
+    expect(settings.seatKeyClash(2, 'up', 73)).toEqual({ seat: 1, action: 'up' });
+    expect(settings.seatKeyClash(1, 'down', 73)).toEqual({ seat: 1, action: 'up' });
+  });
+
+  it('blocks restoring a seat default key that another seat action has been given', async () => {
+    const settings = await fresh();
+    expect(settings.seatKeyRestoreBlocker(1, 'up')).toBeUndefined();
+    // Player 1's up moves to I, then player 2's up takes W, which is player 1's default.
+    settings.updateSettings({ seatBindings: { 1: { up: { code: 73, label: 'I' } }, 2: { up: { code: 87, label: 'W' } } } });
+    expect(settings.seatKeyRestoreBlocker(1, 'up')).toEqual({ seat: 2, action: 'up' });
+    expect(settings.seatKeyRestoreBlocker(2, 'up')).toBeUndefined();
+  });
+
+  it('shares a rebound Pause or Mute key only while no seat has taken it', async () => {
+    const settings = await fresh();
+    settings.updateSettings({ bindings: { pause: { code: 75, label: 'K' } } });
+    expect(settings.sharedKeyCodes('pause')).toEqual([75]);
+    settings.updateSettings({ seatBindings: { 2: { action: { code: 75, label: 'K' } } } });
+    expect(settings.sharedKeyCodes('pause')).toEqual([80, 27]);
+    expect(settings.sharedKeyLabel('pause')).toBe('P / ESC');
+    // A seat that has moved off its default key frees it for Mute.
+    settings.updateSettings({ bindings: { mute: { code: 87, label: 'W' } } });
+    expect(settings.sharedKeyCodes('mute')).toEqual([77]);
+    settings.updateSettings({ seatBindings: { 1: { up: { code: 73, label: 'I' } } } });
+    expect(settings.sharedKeyCodes('mute')).toEqual([87]);
+  });
+
+  it('help text names a seat rebound keys', async () => {
+    const settings = await fresh();
+    expect(settings.seatHelpKeys(1, ['up', 'left', 'down', 'right'], 'WASD')).toBe('WASD');
+    settings.updateSettings({ seatBindings: { 1: { left: { code: 74, label: 'J' } } } });
+    expect(settings.seatHelpKeys(1, ['up', 'left', 'down', 'right'], 'WASD')).toBe('W, J, S, D');
+    expect(settings.seatHelpKeys(2, 'left', 'arrows')).toBe('arrows');
   });
 });

@@ -496,6 +496,8 @@ main {
 
 .bindings kbd.custom { border-color: var(--yellow); color: var(--yellow); }
 
+.seat-bindings caption { padding: 8px 0 2px; color: var(--muted); font-size: 13px; text-align: left; }
+
 .rebind,
 .close,
 .text-button {

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { DEFAULT_KEYS, PLAYER_KEYS } from './default-keys';
+import { DEFAULT_KEYS } from './default-keys';
 import { playRumble, STICK_PRESS } from './gamepad';
-import { DEFAULT_PAD_BUTTONS, getSettings, type RebindableAction, sharedKeyCodes } from './settings';
+import { DEFAULT_PAD_BUTTONS, getSettings, type RebindableAction, seatKeyCodesFor, sharedKeyCodes } from './settings';
 
 /**
  * Unified input for arcade games: keyboard, gamepad and on-screen touch controls behind one API.
@@ -14,7 +14,7 @@ import { DEFAULT_PAD_BUTTONS, getSettings, type RebindableAction, sharedKeyCodes
  *   controls.justPressed('action') went down since last frame (never misses quick taps)
  *   controls.axisX / axisY         -1..1, analog from the left stick, digital from keys and d-pad
  *
- * Solo players get the keys from their settings (rebindable on the hub), and every player's gamepad
+ * Solo players and each two-player seat get their keys from the settings (rebindable on the hub), and every player's gamepad
  * uses the buttons chosen there. State refreshes automatically at the start of every scene update.
  */
 
@@ -94,8 +94,9 @@ export class ArcadeControls<Extra extends string = never> {
   }
 
   /**
-   * Default bindings for this seat: per-player key halves, or the solo keys with the player's custom
-   * bindings. Custom gamepad buttons apply to every seat, since each has its own pad.
+   * Default bindings for this seat: the seat's own keys (custom ones, or its half of the keyboard), or
+   * the solo keys with the player's custom bindings. Custom gamepad buttons apply to every seat, since
+   * each has its own pad.
    */
   private resolveDefaults(): Record<DefaultAction, Binding> {
     const out = {} as Record<DefaultAction, Binding>;
@@ -104,7 +105,7 @@ export class ArcadeControls<Extra extends string = never> {
       const keys = this.options.player
         ? name === 'pause' || name === 'mute'
           ? sharedKeyCodes(name)
-          : [...PLAYER_KEYS[this.options.player][name]]
+          : seatKeyCodesFor(this.options.player, name)
         : custom[name]
           ? [custom[name]!.code]
           : b.keys;

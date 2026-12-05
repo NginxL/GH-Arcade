@@ -3,6 +3,7 @@ import { extraKeyUses, extraUsesText } from '../../shared/extra-controls';
 import { cssColor, PALETTES } from '../../shared/palette';
 import {
   DEFAULT_KEY_LABELS,
+  DEFAULT_SEAT_KEY_LABELS,
   getSettings,
   keyClash,
   keyRestoreBlocker,
@@ -11,6 +12,14 @@ import {
   REBINDABLE,
   type RebindableAction,
   resetSettings,
+  type Seat,
+  SEAT_ACTIONS,
+  type SeatAction,
+  seatKeyClash,
+  seatKeyRestoreBlocker,
+  seatKeyUse,
+  type SeatKeyUse,
+  SEATS,
   type Settings,
   toGameSpeed,
   updateSettings,
@@ -42,6 +51,20 @@ function keyLabel(e: KeyboardEvent): string {
 /** Keys that cannot be bound: Tab moves focus, and these modifiers and system keys belong to the browser or OS. */
 const UNBINDABLE = new Set(['Tab', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'CapsLock', 'ContextMenu', 'Unidentified', 'Dead', 'Process']);
 
+/** What a key is used for in two-player modes, for a message: "Player 1's Move left", or "Pause". */
+const seatUseName = (use: SeatKeyUse): string => (use.seat ? `Player ${use.seat}'s ${ACTION_NAMES[use.action]}` : ACTION_NAMES[use.action]);
+
+/** One row of a bindings table: the action, its key, Change, and Default once it has a custom key. */
+function bindingRow(name: string, label: string, custom: boolean, onChange: (button: HTMLButtonElement) => void, onDefault: () => void): HTMLTableRowElement {
+  const row = document.createElement('tr');
+  row.innerHTML = `<th scope="row">${name}</th><td><kbd class="${custom ? 'custom' : ''}"></kbd></td><td><button type="button" class="rebind">Change</button>${custom ? ' <button type="button" class="rebind default">Default</button>' : ''}</td>`;
+  row.querySelector('kbd')!.textContent = label;
+  const button = row.querySelector<HTMLButtonElement>('.rebind')!;
+  button.addEventListener('click', () => onChange(button));
+  row.querySelector<HTMLButtonElement>('.default')?.addEventListener('click', onDefault);
+  return row;
+}
+
 /** Wires up the settings dialog in index.html. Everything saves immediately; games pick changes up on their next load. */
 export function initSettingsPanel(): void {
   const dialog = document.querySelector<HTMLDialogElement>('#settings')!;
@@ -63,7 +86,10 @@ export function initSettingsPanel(): void {
   // Only worth showing where there is a touch screen to use them on.
   touchSection.hidden = !isTouchDevice();
   const bindingNote = dialog.querySelector<HTMLParagraphElement>('#binding-note')!;
-  let listening: { action: RebindableAction; button: HTMLButtonElement } | null = null;
+  const seatLists = { 1: dialog.querySelector<HTMLTableSectionElement>('#seat-bindings-1')!, 2: dialog.querySelector<HTMLTableSectionElement>('#seat-bindings-2')! };
+  const seatNote = dialog.querySelector<HTMLParagraphElement>('#seat-binding-note')!;
+  /** The action waiting for a key: a solo action, or (with a seat) one player's key in two-player modes. */
+  let listening: { action: RebindableAction; seat?: Seat; button: HTMLButtonElement } | null = null;
 
   const render = () => {
     const s = getSettings();
@@ -88,22 +114,38 @@ export function initSettingsPanel(): void {
     document.documentElement.classList.toggle('reduced-motion', s.reducedMotion);
     bindingList.replaceChildren(
       ...REBINDABLE.map((action) => {
-        const row = document.createElement('tr');
         const custom = s.bindings[action];
-        row.innerHTML = `<th scope="row">${ACTION_NAMES[action]}</th><td><kbd class="${custom ? 'custom' : ''}"></kbd></td><td><button type="button" class="rebind">Change</button>${custom ? ' <button type="button" class="rebind default">Default</button>' : ''}</td>`;
-        row.querySelector('kbd')!.textContent = custom ? custom.label : DEFAULT_KEY_LABELS[action];
-        const button = row.querySelector<HTMLButtonElement>('.rebind')!;
-        button.addEventListener('click', () => startListening(action, button));
-        row.querySelector<HTMLButtonElement>('.default')?.addEventListener('click', () => restoreDefault(action));
-        return row;
+        return bindingRow(
+          ACTION_NAMES[action],
+          custom ? custom.label : DEFAULT_KEY_LABELS[action],
+          custom !== undefined,
+          (button) => startListening(action, button),
+          () => restoreDefault(action),
+        );
       }),
     );
+    for (const seat of SEATS) {
+      seatLists[seat].replaceChildren(
+        ...SEAT_ACTIONS.map((action) => {
+          const custom = s.seatBindings[seat]?.[action];
+          return bindingRow(
+            ACTION_NAMES[action],
+            custom ? custom.label : DEFAULT_SEAT_KEY_LABELS[seat][action],
+            custom !== undefined,
+            (button) => startListening(action, button, seat),
+            () => restoreSeatDefault(seat, action),
+          );
+        }),
+      );
+    }
   };
 
-  const note = (text: string) => {
-    bindingNote.textContent = text;
-    bindingNote.hidden = text === '';
+  const setNote = (el: HTMLParagraphElement, text: string) => {
+    el.textContent = text;
+    el.hidden = text === '';
   };
+  const note = (text: string) => setNote(bindingNote, text);
+  const noteSeat = (text: string) => setNote(seatNote, text);
 
   /** Puts one action back on its default keys, unless another action has since been given one of them. */
   const restoreDefault = (action: RebindableAction) => {
@@ -118,12 +160,50 @@ export function initSettingsPanel(): void {
     updateSettings({ bindings });
   };
 
-  const startListening = (action: RebindableAction, button: HTMLButtonElement) => {
+  /** Puts one seat's action back on its default key, unless another seat action has since been given it. */
+  const restoreSeatDefault = (seat: Seat, action: SeatAction) => {
+    const taken = seatKeyRestoreBlocker(seat, action);
+    if (taken) {
+      noteSeat(`${seatUseName(taken)} is using that key. Change it first.`);
+      return;
+    }
+    const keys = { ...getSettings().seatBindings[seat] };
+    delete keys[action];
+    noteSeat('');
+    updateSettings({ seatBindings: { ...getSettings().seatBindings, [seat]: keys } });
+  };
+
+  const startListening = (action: RebindableAction, button: HTMLButtonElement, seat?: Seat) => {
     note('');
+    noteSeat('');
     listening?.button.classList.remove('listening');
-    listening = { action, button };
+    listening = { action, seat, button };
     button.textContent = 'Press a key';
     button.classList.add('listening');
+  };
+
+  /** Gives a solo action a key, and returns what to tell the player (empty when nothing). */
+  const assignKey = (action: RebindableAction, binding: KeyBinding): string => {
+    const clash = keyClash(action, binding.code);
+    if (clash) return `${binding.label} is already used for ${ACTION_NAMES[clash]}. Pick another key, or change that one first.`;
+    updateSettings({ bindings: { ...getSettings().bindings, [action]: binding } });
+    if (!isSharedAction(action)) return '';
+    // Pause and Mute work in every game, so say when a game already uses the key for something of its own.
+    const uses = extraKeyUses(binding.code);
+    if (uses.length) return `${binding.label} is also used by ${extraUsesText(uses)}. One press will do both there.`;
+    // Two-player modes keep the seats' keys, and fall back to the default Pause or Mute keys there.
+    const seatUse = seatKeyUse(binding.code);
+    if (seatUse) return `${seatUseName(seatUse)} uses ${binding.label} in two-player modes, so ${ACTION_NAMES[action]} stays on ${DEFAULT_KEY_LABELS[action]} there.`;
+    return '';
+  };
+
+  /** Gives one seat's action a key, and returns what to tell the player (empty when nothing). */
+  const assignSeatKey = (seat: Seat, action: SeatAction, binding: KeyBinding): string => {
+    const clash = seatKeyClash(seat, action, binding.code);
+    if (clash) return `${binding.label} is already used for ${seatUseName(clash)}. Pick another key, or change that one first.`;
+    const seatBindings = getSettings().seatBindings;
+    updateSettings({ seatBindings: { ...seatBindings, [seat]: { ...seatBindings[seat], [action]: binding } } });
+    return '';
   };
 
   // Capture the next key press for the action being rebound. Escape cancels.
@@ -133,22 +213,16 @@ export function initSettingsPanel(): void {
       if (!listening || !dialog.open) return;
       e.preventDefault();
       e.stopPropagation();
-      const { action } = listening;
+      const { action, seat } = listening;
       listening = null;
       if (e.key !== 'Escape') {
         const binding: KeyBinding = { code: e.keyCode, label: keyLabel(e) };
-        const clash = keyClash(action, binding.code);
-        let problem = '';
+        let problem: string;
         if (UNBINDABLE.has(e.key)) problem = `${binding.label} can't be used for controls.`;
-        else if (clash) problem = `${binding.label} is already used for ${ACTION_NAMES[clash]}. Pick another key, or change that one first.`;
-        else {
-          updateSettings({ bindings: { ...getSettings().bindings, [action]: binding } });
-          // Pause and Mute work in every game, so say when a game already uses the key for something of its own.
-          const uses = isSharedAction(action) ? extraKeyUses(binding.code) : [];
-          if (uses.length) problem = `${binding.label} is also used by ${extraUsesText(uses)}. One press will do both there.`;
-        }
+        else if (seat) problem = assignSeatKey(seat, action as SeatAction, binding);
+        else problem = assignKey(action, binding);
         render();
-        note(problem);
+        (seat ? noteSeat : note)(problem);
         return;
       }
       render();
@@ -170,6 +244,10 @@ export function initSettingsPanel(): void {
     note('');
     updateSettings({ bindings: {} });
   });
+  dialog.querySelector('#reset-seat-bindings')!.addEventListener('click', () => {
+    noteSeat('');
+    updateSettings({ seatBindings: {} });
+  });
   dialog.querySelector('#reset-all')!.addEventListener('click', () => resetSettings());
   dialog.querySelector('#close-settings')!.addEventListener('click', () => dialog.close());
   // Clicking the dimmed backdrop closes the dialog too.
@@ -179,6 +257,7 @@ export function initSettingsPanel(): void {
   dialog.addEventListener('close', () => {
     listening = null;
     note('');
+    noteSeat('');
     render();
   });
   open.addEventListener('click', () => {

@@ -19,6 +19,7 @@ Notable changes to GH Arcade, newest first. The site deploys from `main` on ever
 - Game speed assist: slow every game to 85% or 70% from Settings on the hub or a game's pause menu. A slowed run is marked as an assist run and sets no best scores, daily results or trophies.
 - Neon Mines and Neon Nonogram keep an unfinished board when the page closes: the menu offers CONTINUE, with the time already played. A daily board is offered only on its own day.
 - Neon Stack has a TURNS mode for two players on one device: each plays a run, passing the controller, and the higher score wins. Turn runs do not change high scores, dailies or trophies.
+- Two-player modes: each player's keys can be changed in Settings under Player 1 / Player 2 keys, and put back to the defaults.
 
 ### Changed
 

@@ -62,6 +62,20 @@ describe('key bindings', () => {
     expect(two.holds(KEY.SPACE, 'action')).toBe(false);
   });
 
+  it('gives a seat its custom keys in place of its half of the keyboard', async () => {
+    const one = await setup({ seatBindings: { 1: { left: { code: KEY.J, label: 'J' } } } }, { player: 1 });
+    expect(one.holds(KEY.J, 'left')).toBe(true);
+    expect(one.holds(KEY.A, 'left')).toBe(false);
+    expect(one.holds(KEY.D, 'right')).toBe(true);
+    // The other seat and solo play keep their own keys.
+    const two = await setup({ seatBindings: { 1: { left: { code: KEY.J, label: 'J' } } } }, { player: 2 });
+    expect(two.holds(KEY.LEFT, 'left')).toBe(true);
+    expect(two.holds(KEY.J, 'left')).toBe(false);
+    const solo = await setup({ seatBindings: { 1: { left: { code: KEY.J, label: 'J' } } } });
+    expect(solo.holds(KEY.A, 'left')).toBe(true);
+    expect(solo.holds(KEY.J, 'left')).toBe(false);
+  });
+
   it('gives both seats the shared Pause and Mute keys, custom ones included', async () => {
     for (const player of [1, 2] as const) {
       const seat = await setup({}, { player });

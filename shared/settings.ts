@@ -11,6 +11,14 @@ import { isRecord, loadJSON, onExternalChange, saveJSON } from './storage';
 export const REBINDABLE = ['left', 'right', 'up', 'down', 'action', 'alt', 'pause', 'mute'] as const;
 export type RebindableAction = (typeof REBINDABLE)[number];
 
+/** The two seats of a local two-player game. */
+export const SEATS = [1, 2] as const;
+export type Seat = (typeof SEATS)[number];
+
+/** Actions each seat has keys of its own for. Pause and Mute are shared by both seats instead. */
+export const SEAT_ACTIONS = ['left', 'right', 'up', 'down', 'action', 'alt'] as const satisfies readonly Exclude<RebindableAction, SharedAction>[];
+export type SeatAction = (typeof SEAT_ACTIONS)[number];
+
 /** Human-readable default keys per action, for the settings screen. */
 export const DEFAULT_KEY_LABELS: Record<RebindableAction, string> = {
   left: '← / A',
@@ -25,6 +33,16 @@ export const DEFAULT_KEY_LABELS: Record<RebindableAction, string> = {
 
 /** keyCodes behind the default keys (DEFAULT_KEYS), for start prompts and for spotting clashes when rebinding. */
 export const DEFAULT_KEY_CODES = Object.fromEntries(REBINDABLE.map((a) => [a, keyCodesOf(DEFAULT_KEYS[a])])) as Record<RebindableAction, number[]>;
+
+/** Human-readable default keys per seat in two-player modes, for the settings screen. */
+export const DEFAULT_SEAT_KEY_LABELS: Record<Seat, Record<SeatAction, string>> = {
+  1: { left: 'A', right: 'D', up: 'W', down: 'S', action: 'Space', alt: 'Shift' },
+  2: { left: '←', right: '→', up: '↑', down: '↓', action: 'Enter', alt: 'Ctrl' },
+};
+
+/** keyCodes behind each seat's default keys (PLAYER_KEYS). */
+const seatDefaultCodes = (seat: Seat) => Object.fromEntries(SEAT_ACTIONS.map((a) => [a, keyCodesOf(PLAYER_KEYS[seat][a])])) as Record<SeatAction, number[]>;
+export const DEFAULT_SEAT_KEY_CODES: Record<Seat, Record<SeatAction, number[]>> = { 1: seatDefaultCodes(1), 2: seatDefaultCodes(2) };
 
 /** The gamepad button behind each action by default (standard mapping). The left stick always moves as well. */
 export const DEFAULT_PAD_BUTTONS: Record<RebindableAction, number> = {
@@ -104,6 +122,8 @@ export interface Settings {
   palette: Palette;
   /** Custom keyboard keys per action, replacing that action's default keys. */
   bindings: Partial<Record<RebindableAction, KeyBinding>>;
+  /** Custom keyboard keys per seat for two-player modes, replacing that seat's default key for the action. */
+  seatBindings: Partial<Record<Seat, Partial<Record<SeatAction, KeyBinding>>>>;
   /** Custom gamepad button per action, replacing that action's default button on every player's pad. */
   padBindings: Partial<Record<RebindableAction, PadBinding>>;
   /** Gamepads rumble on impacts (where the gamepad and the browser support it). */
@@ -116,6 +136,14 @@ export interface Settings {
 const KEY = 'settings';
 /** Bumped when the saved shape changes, so a later version can tell old saves apart. */
 const SAVE_VERSION = 1;
+
+/** A saved key binding, if it is well formed. A key code is a small whole number; anything else (a hand-edited save, a damaged backup) keeps the default key. */
+function savedKeyBinding(b: unknown): KeyBinding | undefined {
+  if (isRecord(b) && Number.isInteger(b.code) && (b.code as number) > 0 && (b.code as number) <= MAX_KEY_CODE && typeof b.label === 'string') {
+    return { code: b.code as number, label: b.label.slice(0, MAX_KEY_LABEL) };
+  }
+  return undefined;
+}
 
 /** Keeps only the well-formed fields of a saved value; anything missing or malformed falls back to its default. */
 function sanitize(raw: unknown): Partial<Settings> {
@@ -130,13 +158,24 @@ function sanitize(raw: unknown): Partial<Settings> {
   if (isRecord(raw.bindings)) {
     const bindings: Settings['bindings'] = {};
     for (const action of REBINDABLE) {
-      const b = raw.bindings[action];
-      // A key code is a small whole number; anything else (a hand-edited save, a damaged backup) keeps the default key.
-      if (isRecord(b) && Number.isInteger(b.code) && (b.code as number) > 0 && (b.code as number) <= MAX_KEY_CODE && typeof b.label === 'string') {
-        bindings[action] = { code: b.code as number, label: b.label.slice(0, MAX_KEY_LABEL) };
-      }
+      const b = savedKeyBinding(raw.bindings[action]);
+      if (b) bindings[action] = b;
     }
     out.bindings = bindings;
+  }
+  if (isRecord(raw.seatBindings)) {
+    const seatBindings: Settings['seatBindings'] = {};
+    for (const seat of SEATS) {
+      const saved = raw.seatBindings[seat];
+      if (!isRecord(saved)) continue;
+      const keys: Partial<Record<SeatAction, KeyBinding>> = {};
+      for (const action of SEAT_ACTIONS) {
+        const b = savedKeyBinding(saved[action]);
+        if (b) keys[action] = b;
+      }
+      seatBindings[seat] = keys;
+    }
+    out.seatBindings = seatBindings;
   }
   if (isRecord(raw.padBindings)) {
     const padBindings: Settings['padBindings'] = {};
@@ -179,6 +218,7 @@ function defaults(): Settings {
     reducedMotion: prefersReducedMotion(),
     palette: 'neon',
     bindings: {},
+    seatBindings: {},
     padBindings: {},
     rumble: true,
     touch: { haptics: true, scale: 1, mirrored: false },
@@ -284,14 +324,77 @@ export function padButtonLabel(button: number): string {
 
 /** Actions both players share in two-player modes, where every other key belongs to one seat. */
 export type SharedAction = 'pause' | 'mute';
+const SHARED_ACTIONS: readonly SharedAction[] = ['pause', 'mute'];
 
-/** keyCodes of the two keyboard halves in two-player modes: W A S D Space Shift, and the arrows Enter Ctrl. */
-const SEAT_KEY_CODES: readonly number[] = ([1, 2] as const).flatMap((seat) => Object.values(PLAYER_KEYS[seat]).flatMap(keyCodesOf));
+/**
+ * The keyCodes that trigger an action for one seat of a two-player game: the seat's custom key, or
+ * its default half of the keyboard (W A S D Space Shift, or the arrows Enter Ctrl).
+ */
+export function seatKeyCodesFor(seat: Seat, action: SeatAction): number[] {
+  const custom = current.seatBindings[seat]?.[action];
+  return custom ? [custom.code] : DEFAULT_SEAT_KEY_CODES[seat][action];
+}
+
+/** What a key does in two-player modes: an action of one seat, or (with no seat) one both players share. */
+export interface SeatKeyUse {
+  seat?: Seat;
+  action: RebindableAction;
+}
+
+/** The seat and action a key currently belongs to in two-player modes, if any. `except` leaves one seat's action out. */
+export function seatKeyUse(code: number, except?: { seat: Seat; action: SeatAction }): SeatKeyUse | undefined {
+  for (const seat of SEATS) {
+    for (const action of SEAT_ACTIONS) {
+      if (except?.seat === seat && except.action === action) continue;
+      if (seatKeyCodesFor(seat, action).includes(code)) return { seat, action };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * What stops a seat's action taking a key: another seat action (of either player) that already uses
+ * it, or Pause or Mute. The default Pause and Mute keys stay off limits even while those are rebound,
+ * because two-player modes fall back to them when a seat takes the rebound key (sharedKeyCodes).
+ */
+export function seatKeyClash(seat: Seat, action: SeatAction, code: number): SeatKeyUse | undefined {
+  const taken = seatKeyUse(code, { seat, action });
+  if (taken) return taken;
+  const shared = SHARED_ACTIONS.find((other) => DEFAULT_KEY_CODES[other].includes(code) || current.bindings[other]?.code === code);
+  return shared && { action: shared };
+}
+
+/**
+ * The seat action, if any, that stops a seat's action going back to its default key: one (of either
+ * player) that has since been given that key.
+ */
+export function seatKeyRestoreBlocker(seat: Seat, action: SeatAction): SeatKeyUse | undefined {
+  const codes = DEFAULT_SEAT_KEY_CODES[seat][action];
+  for (const otherSeat of SEATS) {
+    for (const other of SEAT_ACTIONS) {
+      const custom = current.seatBindings[otherSeat]?.[other];
+      if ((otherSeat !== seat || other !== action) && custom && codes.includes(custom.code)) return { seat: otherSeat, action: other };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Key names of one seat for a two-player game's help text, like helpKeys(): `written` is returned as
+ * is while the seat has none of the actions rebound, and each action's current key is listed once
+ * one is ("J, D").
+ */
+export function seatHelpKeys(seat: Seat, actions: SeatAction | readonly SeatAction[], written: string): string {
+  const list = typeof actions === 'string' ? [actions] : actions;
+  const custom = current.seatBindings[seat] ?? {};
+  if (!list.some((action) => custom[action])) return written;
+  return list.map((action) => custom[action]?.label ?? DEFAULT_SEAT_KEY_LABELS[seat][action]).join(', ');
+}
 
 /** The player's own key for a shared action, unless one of the two-player seats already uses that key. */
 function sharedBinding(action: SharedAction): KeyBinding | undefined {
   const custom = current.bindings[action];
-  return custom && !SEAT_KEY_CODES.includes(custom.code) ? custom : undefined;
+  return custom && !seatKeyUse(custom.code) ? custom : undefined;
 }
 
 /** The keyCodes that trigger Pause or Mute in two-player modes: the custom key if no seat uses it, or the defaults. */
