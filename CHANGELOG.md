@@ -2,6 +2,13 @@
 
 Notable changes to GH Arcade, newest first. The site deploys from `main` on every push, so there are no version numbers; entries are grouped by date. The [roadmap](README.md#roadmap) lists what is planned.
 
+## 2026-12-06
+
+### Fixed
+
+- Neon Mines and Neon Nonogram: keep this device's unfinished board intact when merging a backup instead of splicing fields across devices.
+- PauseController: pause running games when the browser tab or window becomes hidden (`Phaser.Core.Events.HIDDEN`), preserving the clock in Neon Mines and Neon Nonogram.
+
 ## 2026-12-05
 
 ### Added

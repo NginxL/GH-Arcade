@@ -52,8 +52,8 @@ const EXPORTS: Record<Exclude<keyof GameManifest, 'slug'>, { check: (value: unkn
     expected: 'a list of storage keys',
   },
   SAVE_KEYS: {
-    check: (value) => isObject(value) && Object.values(value).every((merge) => merge === 'lower' || merge === 'higher'),
-    expected: "storage keys mapped to 'lower' or 'higher'",
+    check: (value) => isObject(value) && Object.values(value).every((merge) => merge === 'lower' || merge === 'higher' || merge === 'device'),
+    expected: "storage keys mapped to 'lower', 'higher' or 'device'",
   },
   bestLabel: { check: (value) => typeof value === 'function', expected: 'a function' },
 };

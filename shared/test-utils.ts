@@ -54,7 +54,7 @@ export async function freshModules() {
 /** The Phaser event names the shared modules listen for. Use with `vi.mock('phaser', ...)`, see phaserMock(). */
 export const PHASER_EVENTS = {
   Scenes: { Events: { PRE_UPDATE: 'preupdate', UPDATE: 'update', POST_UPDATE: 'postupdate', SHUTDOWN: 'shutdown' } },
-  Core: { Events: { BLUR: 'blur', FOCUS: 'focus' } },
+  Core: { Events: { BLUR: 'blur', FOCUS: 'focus', HIDDEN: 'hidden' } },
 };
 
 /**

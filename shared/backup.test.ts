@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { reveal as revealMines, seededBoard } from '../games/mines/board';
+import { DIFFICULTIES as MINES_DIFFICULTIES } from '../games/mines/config';
+import { gameToSaved as minesToSaved, loadSavedGame as loadMinesGame } from '../games/mines/saved';
+import { BLANK, FILLED } from '../games/nonogram/clues';
+import { DIFFICULTIES as NONOGRAM_DIFFICULTIES } from '../games/nonogram/config';
+import { generatePuzzle } from '../games/nonogram/generator';
+import { gameToSaved as nonogramToSaved, loadSavedGame as loadNonogramGame } from '../games/nonogram/saved';
 import { GAMES } from '../games/registry';
 import { exportBackup, GAME_SAVE_KEYS, importBackup, mergeBackup } from './backup';
+import { createRng } from './rng';
 import { freshModules, installMemoryStorage, installWindow } from './test-utils';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -373,5 +381,60 @@ describe('games\' own saved records', () => {
     for (const slug of saving) {
       expect(Object.keys(GAME_SAVE_KEYS).some((key) => key.startsWith(`${slug}:`) || key.startsWith(`${slug}-`)), slug).toBe(true);
     }
+  });
+
+  it('keeps this device\'s unfinished Mines and Nonogram boards whole instead of splicing them during a merge', () => {
+    const minesBoard = (seed: number, elapsedMs: number) => {
+      const { board, start } = seededBoard(MINES_DIFFICULTIES.medium, createRng(seed).next);
+      revealMines(board, start);
+      return minesToSaved({ difficulty: 'medium', day: null, elapsedMs, placedFlag: false, board });
+    };
+    const nonogramBoard = (seed: number, elapsedMs: number) => {
+      const { picture } = generatePuzzle(NONOGRAM_DIFFICULTIES.medium, createRng(`backup:${seed}`).next);
+      const cells = picture.map(() => BLANK);
+      cells[picture.indexOf(FILLED)] = FILLED;
+      return nonogramToSaved({ difficulty: 'medium', day: null, elapsedMs, picture, cells });
+    };
+
+    const minesHere = minesBoard(1, 10_000);
+    const minesThere = minesBoard(2, 25_000);
+    const nonoHere = nonogramBoard(1, 15_000);
+    const nonoThere = nonogramBoard(2, 30_000);
+
+    const storage = installMemoryStorage({
+      'gh-arcade:mines:board': JSON.stringify(minesHere),
+      'gh-arcade:nonogram:board': JSON.stringify(nonoHere),
+    });
+    expect(mergeBackup(file({ 'mines:board': minesThere, 'nonogram:board': nonoThere }))).toEqual({ ok: true, keys: 0 });
+    expect(JSON.parse(storage.data.get('gh-arcade:mines:board')!)).toEqual(minesHere);
+    expect(JSON.parse(storage.data.get('gh-arcade:nonogram:board')!)).toEqual(nonoHere);
+    expect(loadMinesGame()?.elapsedMs).toBe(10_000);
+    expect(loadNonogramGame()?.elapsedMs).toBe(15_000);
+  });
+
+  it('copies unfinished boards from a backup when this device has none, and is idempotent on re-merge', () => {
+    const { board, start } = seededBoard(MINES_DIFFICULTIES.easy, createRng(3).next);
+    revealMines(board, start);
+    const minesThere = minesToSaved({ difficulty: 'easy', day: null, elapsedMs: 12_000, placedFlag: false, board });
+
+    const { picture } = generatePuzzle(NONOGRAM_DIFFICULTIES.easy, createRng('backup:3').next);
+    const cells = picture.map(() => BLANK);
+    cells[picture.indexOf(FILLED)] = FILLED;
+    const nonoThere = nonogramToSaved({ difficulty: 'easy', day: null, elapsedMs: 18_000, picture, cells });
+
+    const storage = installMemoryStorage();
+    const backup = file({ 'mines:board': minesThere, 'nonogram:board': nonoThere });
+    expect(mergeBackup(backup)).toEqual({ ok: true, keys: 2 });
+    expect(JSON.parse(storage.data.get('gh-arcade:mines:board')!)).toEqual(minesThere);
+    expect(JSON.parse(storage.data.get('gh-arcade:nonogram:board')!)).toEqual(nonoThere);
+    expect(loadMinesGame()?.elapsedMs).toBe(12_000);
+    expect(loadNonogramGame()?.elapsedMs).toBe(18_000);
+    expect(mergeBackup(backup)).toEqual({ ok: true, keys: 0 });
+
+    // Unreadable or non-object data on this device is treated as missing for 'device' keys too.
+    installMemoryStorage({ 'gh-arcade:mines:board': '{not json', 'gh-arcade:nonogram:board': '[1]' });
+    expect(mergeBackup(backup)).toEqual({ ok: true, keys: 2 });
+    expect(loadMinesGame()?.elapsedMs).toBe(12_000);
+    expect(loadNonogramGame()?.elapsedMs).toBe(18_000);
   });
 });
