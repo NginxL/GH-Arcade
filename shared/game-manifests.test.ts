@@ -20,7 +20,7 @@ describe('gameModules', () => {
 describe('readManifest', () => {
   it('returns the exports with the slug', () => {
     const bestLabel = () => null;
-    const mod = { TROPHIES, BEST_KEYS: ['demo:best'], SAVE_KEYS: { 'demo:best': 'lower' }, bestLabel };
+    const mod = { TROPHIES, BEST_KEYS: ['demo:best'], SAVE_KEYS: { 'demo:best': 'lower', 'demo:board': 'device' }, bestLabel };
     expect(readManifest('demo', mod)).toEqual({ slug: 'demo', ...mod });
     expect(readManifest('bare', { TROPHIES: [] })).toEqual({ slug: 'bare', TROPHIES: [] });
   });

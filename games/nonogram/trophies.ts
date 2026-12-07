@@ -7,10 +7,10 @@ export const BEST_KEYS = [BEST_TIMES_KEY];
 
 /**
  * What this game saves for itself, so backups carry it: the fastest solve per difficulty, and the
- * unfinished puzzle. A puzzle is not a record, so its merge rule is only a formality: two different
- * puzzles merged field by field fail the puzzle's checksum and are dropped (see saved.ts).
+ * unfinished puzzle. A puzzle is a whole-state snapshot rather than a high score, so a merge keeps
+ * this device's puzzle intact instead of combining fields from two different puzzles.
  */
-export const SAVE_KEYS: Record<string, SaveKeyMerge> = { [BEST_TIMES_KEY]: 'lower', [BOARD_KEY]: 'higher' };
+export const SAVE_KEYS: Record<string, SaveKeyMerge> = { [BEST_TIMES_KEY]: 'lower', [BOARD_KEY]: 'device' };
 
 /**
  * This game's trophies. The arcade collects every games/<slug>/trophies.ts automatically. The game

@@ -19,10 +19,11 @@ const DAILY_SCORE = /^[a-z0-9]+(-[a-z0-9]+)*:daily:\d{4}-\d{2}-\d{2}$/;
 const DAILY_RECORD = /^[a-z0-9]+(-[a-z0-9]+)*:daily$/;
 
 /**
- * How a game's own saved record (an object of numbers, such as best times per difficulty) combines
- * with another copy in a merge: field by field, keeping the lower or the higher number.
+ * How a game's own saved record combines with another copy in a merge: field by field keeping the
+ * lower or higher number (for bests), or `'device'` to keep this device's whole record when it has
+ * one (for snapshots like an unfinished board that cannot be combined field by field).
  */
-export type SaveKeyMerge = 'lower' | 'higher';
+export type SaveKeyMerge = 'lower' | 'higher' | 'device';
 
 /**
  * The keys games save for themselves, collected from SAVE_KEYS in every games/<slug>/trophies.ts,
@@ -215,7 +216,8 @@ function mergeTrophies(here: unknown, there: unknown): Record<string, unknown> {
 /**
  * Adds the progress in a backup to what is saved on this device, instead of replacing it: trophies
  * and scores from both are kept (see mergeTrophies), per-day and older per-game best scores take
- * the higher value, a game's own records keep the better value per field (see GAME_SAVE_KEYS), and settings and hub preferences stay as they are here unless this device has
+ * the higher value, a game's own records keep the better value per field or stay with this device
+ * when marked `'device'` (see GAME_SAVE_KEYS), and settings and hub preferences stay as they are here unless this device has
  * none. The whole backup is checked first, so a file that is rejected changes nothing. Reload the
  * page after a successful merge.
  */
@@ -244,11 +246,17 @@ export function mergeBackup(raw: unknown): ImportResult {
       }
       else if (HIGH_SCORE.test(key) || DAILY_SCORE.test(key)) merged = Math.max(count(here), count(value));
       else if (isGameKey(key)) {
-        // A game's own records: the better number for each field either side has.
-        const a = numbers(here);
-        const b = numbers(value);
-        const pick = GAME_SAVE_KEYS[key] === 'lower' ? Math.min : Math.max;
-        merged = Object.fromEntries(keysOf(a, b).sort().map((field) => [field, field in a && field in b ? pick(a[field], b[field]) : (a[field] ?? b[field])]));
+        if (GAME_SAVE_KEYS[key] === 'device') {
+          // A snapshot (such as an unfinished board) belongs to this device: keep what is here, and only fill it in when missing or unreadable.
+          if (isRecord(here)) continue;
+          merged = value;
+        } else {
+          // A game's own records: the better number for each field either side has.
+          const a = numbers(here);
+          const b = numbers(value);
+          const pick = GAME_SAVE_KEYS[key] === 'lower' ? Math.min : Math.max;
+          merged = Object.fromEntries(keysOf(a, b).sort().map((field) => [field, field in a && field in b ? pick(a[field], b[field]) : (a[field] ?? b[field])]));
+        }
       }
       // Settings and hub preferences belong to the device: only fill them in where there are none.
       else if (stored === null) merged = value;
