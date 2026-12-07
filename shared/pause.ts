@@ -43,8 +43,8 @@ type Page = 'main' | 'settings' | 'touch' | 'none';
 
 /**
  * Standard pause and mute behaviour: P / Esc / Start (or the on-screen pause button) toggle pause,
- * M / Back toggle mute, and the game pauses itself when the tab or window loses focus or a gamepad
- * disconnects.
+ * M / Back toggle mute, and the game pauses itself when the tab or window is hidden, loses focus,
+ * or a gamepad disconnects.
  * Pausing freezes physics, tweens and timers and shows a menu: Resume, Restart, Settings, Main menu,
  * Arcade. Settings opens a second page for volume, sound, motion, colors, rumble and game speed, so players
  * (touch players included) can change them without leaving the game. On touch screens it also leads to a
@@ -179,12 +179,14 @@ export class PauseController {
     scene.events.on(Phaser.Scenes.Events.UPDATE, onUpdate);
     scene.events.on(Phaser.Scenes.Events.POST_UPDATE, onPostUpdate);
     scene.game.events.on(Phaser.Core.Events.BLUR, onBlur);
+    scene.game.events.on(Phaser.Core.Events.HIDDEN, onBlur);
     window.addEventListener(PAUSE_REQUEST_EVENT, onRequest);
     window.addEventListener('gamepaddisconnected', onPadLost);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       scene.events.off(Phaser.Scenes.Events.UPDATE, onUpdate);
       scene.events.off(Phaser.Scenes.Events.POST_UPDATE, onPostUpdate);
       scene.game.events.off(Phaser.Core.Events.BLUR, onBlur);
+      scene.game.events.off(Phaser.Core.Events.HIDDEN, onBlur);
       window.removeEventListener(PAUSE_REQUEST_EVENT, onRequest);
       window.removeEventListener('gamepaddisconnected', onPadLost);
       window.dispatchEvent(new CustomEvent(PAUSE_STATE_EVENT, { detail: { paused: false, available: false } }));

@@ -130,6 +130,7 @@ async function setup(opts: PauseOptions = {}, settings: Partial<Settings> = {}, 
     },
     endFrame: () => events.emit('postupdate'),
     blur: () => gameEvents.emit('blur'),
+    hide: () => gameEvents.emit('hidden'),
     padLost: () => win.dispatchEvent(new Event('gamepaddisconnected')),
     request: () => win.dispatchEvent(new Event(PAUSE_REQUEST_EVENT)),
     shutdown: () => events.emit('shutdown'),
@@ -204,11 +205,12 @@ describe('pausing', () => {
   });
 
   it('cannot be paused once the run has ended, whatever the game allows', async () => {
-    const { pause, frame, blur, endFrame } = await setup({ canPause: () => true });
+    const { pause, frame, blur, hide, endFrame } = await setup({ canPause: () => true });
     ended.value = true;
     pause.toggle();
     frame('pause');
     blur();
+    hide();
     expect(pause.isPaused).toBe(false);
     // A game that was already paused when it ended can still be resumed.
     ended.value = false;
@@ -255,6 +257,16 @@ describe('what pauses the game', () => {
     blur();
     expect(pause.isPaused).toBe(true);
     blur();
+    expect(pause.isPaused).toBe(true);
+    expect(tweens.pauseAll).toHaveBeenCalledTimes(1);
+    expect(tweens.resumeAll).not.toHaveBeenCalled();
+  });
+
+  it('hiding the page pauses a running game and leaves a paused one paused', async () => {
+    const { pause, hide, tweens } = await setup();
+    hide();
+    expect(pause.isPaused).toBe(true);
+    hide();
     expect(pause.isPaused).toBe(true);
     expect(tweens.pauseAll).toHaveBeenCalledTimes(1);
     expect(tweens.resumeAll).not.toHaveBeenCalled();
@@ -378,12 +390,13 @@ describe('the pause menu', () => {
 
 describe('scene shutdown', () => {
   it('removes its listeners and tells the page there is nothing to pause', async () => {
-    const { pause, states, shutdown, request, blur, padLost, frame } = await setup();
+    const { pause, states, shutdown, request, blur, hide, padLost, frame } = await setup();
     shutdown();
     expect(states.at(-1)).toEqual({ paused: false, available: false });
     const sent = states.length;
     request();
     blur();
+    hide();
     padLost();
     frame('pause');
     expect(pause.isPaused).toBe(false);
