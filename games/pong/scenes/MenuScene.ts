@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_ID, HEIGHT, WIDTH } from '../config';
+import { phoneLobby } from '../../../shared/phone-menu';
 import { buildMenu, SCENE } from '../../../shared/scenes';
-import { helpKeys } from '../../../shared/settings';
+import { helpKeys, seatHelpKeys } from '../../../shared/settings';
 import { NEON, reducedMotion } from '../../../shared/ui';
 import { VERSUS_MODES } from '../../../shared/versus';
 
@@ -19,7 +20,8 @@ export class MenuScene extends Phaser.Scene {
       gameId: GAME_ID,
       title: ['NEON', 'PONG'],
       colors: [NEON.cyan, NEON.pink],
-      help: `Solo: ${helpKeys(['up', 'down'], '↑ ↓ / W S')} / stick / drag vs the CPU    Two players: P1 W S or pad 1, P2 ↑ ↓ or pad 2\nFirst to 7 wins    Pause: ${helpKeys('pause', 'P')} / Start`,
+      help: `Solo: ${helpKeys(['up', 'down'], '↑ ↓ / W S')} / stick / drag vs the CPU    Two players: P1 ${seatHelpKeys(1, ['up', 'down'], 'W S')} or pad 1, P2 ${seatHelpKeys(2, ['up', 'down'], '↑ ↓')} or pad 2\nFirst to 7 wins    Pause: ${helpKeys('pause', 'P')} / Start`,
+      lobby: phoneLobby,
       modes: [...VERSUS_MODES],
     });
   }

@@ -1,0 +1,40 @@
+import type { AsteroidTier } from './schema';
+
+export const ASTEROID_TIERS: readonly AsteroidTier[] = [
+  {
+    id: 'boulder',
+    label: 'Boulder',
+    hp: 260,
+    radius: 6.0,
+    mesh: 'boulder',
+    color: 0x5c5854,
+    fragmentsInto: 'slab',
+    fragmentCount: [2, 3],
+    oreDrop: [0, 0],
+    spawnWeight: 5,
+  },
+  {
+    id: 'slab',
+    label: 'Slab',
+    hp: 90,
+    radius: 3.2,
+    mesh: 'slab',
+    color: 0x8a7d6c,
+    fragmentsInto: 'chunk',
+    fragmentCount: [2, 3],
+    oreDrop: [0, 0],
+    spawnWeight: 3,
+  },
+  {
+    id: 'chunk',
+    label: 'Chunk',
+    hp: 30,
+    radius: 1.6,
+    mesh: 'chunk',
+    color: 0xc4a46a,
+    fragmentsInto: null,
+    fragmentCount: [0, 0],
+    oreDrop: [2, 4],
+    spawnWeight: 2,
+  },
+];

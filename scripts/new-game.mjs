@@ -157,23 +157,28 @@ function main() {
     process.exit(1);
   }
 
-  // The hub card fields that were not given on the command line.
-  const card = [!options.description && 'description', !options.tags && 'tags', 'accent color', 'controls hint'].filter(Boolean);
   console.log(`Created games/${slug} and added it to games/registry.json.`);
   console.log(`Run "npm run dev" and open games/${slug}/ under the URL it prints.`);
-  console.log(
-    [
-      '',
-      'Still to do by hand:',
-      `  - games/registry.json: write the ${card.join(', ').replace(/, ([^,]*)$/, ' and $1')} for the hub card`,
-      `  - public/thumbs/${slug}.jpg: add a 16:9 screenshot and set "thumbnail" in the registry entry (optional)`,
-      `  - games/${slug}/trophies.ts: add trophies for the game (optional)`,
-      '  - Keep the scene keys Menu, Game and GameOver (SCENE in shared/scenes.ts); pause and game over rely on them',
-      ...(options.daily
-        ? ["  - Daily mode: take every random number that shapes a run from this.daily.rng('<part>'), as the dots do (CONTRIBUTING.md, \"Daily mode\")"]
-        : []),
-    ].join('\n'),
-  );
+  console.log(formatNextSteps(slug, options));
+}
+
+/** Formats the post-scaffold checklist printed by the CLI. */
+export function formatNextSteps(slug, options = {}) {
+  // The hub card fields that were not given on the command line.
+  const card = [!options.description && 'description', !options.tags && 'tags', 'accent color', 'controls hint'].filter(Boolean);
+  return [
+    '',
+    'Still to do by hand:',
+    `  - games/registry.json: write the ${card.join(', ').replace(/, ([^,]*)$/, ' and $1')} for the hub card`,
+    `  - public/thumbs/${slug}.jpg: add a 16:9 screenshot and set "thumbnail" in the registry entry (optional)`,
+    `  - README.md, once you set "thumbnail": add ── ${slug}/ to the project layout tree, a game card, and rows to the controls and scoring tables`,
+    '  - README.md, too: raise the counts of games, daily games and trophies (the tests compare them)',
+    `  - games/${slug}/trophies.ts: add trophies for the game (optional)`,
+    '  - Keep the scene keys Menu, Game and GameOver (SCENE in shared/scenes.ts); pause and game over rely on them',
+    ...(options.daily
+      ? ["  - Daily mode: take every random number that shapes a run from this.daily.rng('<part>'), as the dots do (CONTRIBUTING.md, \"Daily mode\")"]
+      : []),
+  ].join('\n');
 }
 
 // Run the CLI only when this file is executed directly, so tests can import scaffold() without side effects.

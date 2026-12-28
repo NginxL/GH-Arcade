@@ -17,7 +17,6 @@ html, body {
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: none;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -25,6 +24,15 @@ html, body {
 #game {
   position: fixed;
   inset: 0;
+}
+
+#game canvas {
+  touch-action: none;
+}
+
+/* Zoomed in, two fingers on the game zoom and move the page (shared/zoom-out.ts). */
+.zoomed #game canvas {
+  touch-action: pinch-zoom;
 }
 
 .back-to-arcade {
@@ -139,3 +147,14 @@ html, body {
   color: #8a8ab8;
 }
 .game-loading.failed a { color: inherit; font-size: 11px; }
+
+/* For screen readers only: the page heading and what shared/announce.ts says. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

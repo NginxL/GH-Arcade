@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
 import { DIFFICULTIES, DIFFICULTY_ORDER, GAME_ID, HEIGHT, WIDTH } from '../config';
+import { EXTRA_CONTROLS } from '../controls';
 import { loadSavedGame } from '../saved';
 import { formatTime, loadBestTimes } from '../scoring';
-import { DAILY_MODE_LABEL } from '../../../shared/rng';
+import { ownHelp } from '../../../shared/own-controls';
+import { continueModes, DAILY_MODE_LABEL } from '../../../shared/rng';
+import { takeResumeChoice } from '../../../shared/saved-run';
 import { buildMenu, SCENE } from '../../../shared/scenes';
 import { helpKeys } from '../../../shared/settings';
 import { HUD_LABEL_STYLE, NEON, reducedMotion } from '../../../shared/ui';
@@ -15,33 +18,27 @@ export class MenuScene extends Phaser.Scene {
   }
 
   /**
-   * With an unfinished puzzle saved, the menu first asks whether to carry it on: CONTINUE or NEW GAME.
-   * Both come back to this scene with their choice, since the menu's modes all start one scene.
+   * With an unfinished puzzle saved, the menu first asks whether to carry it on: CONTINUE or NEW GAME,
+   * with DAILY beside them when a link asks for a daily the saved one is not. They all come back to this scene with their choice, since the menu's modes all start one scene.
    */
-  create(data: { resume?: boolean; fresh?: boolean } = {}): void {
-    const { resume, fresh } = data;
-    // Phaser keeps a scene's data for a later start that passes none (MAIN MENU on the pause screen),
-    // so a choice is used once.
-    data.resume = data.fresh = false;
-    if (resume) {
-      this.scene.start(SCENE.game, { resume: true });
+  create(data: { resume?: boolean; fresh?: boolean; daily?: boolean } = {}): void {
+    const { start, saved } = takeResumeChoice(data, loadSavedGame);
+    if (start) {
+      this.scene.start(SCENE.game, start);
       return;
     }
     this.drawBackdrop();
-    const saved = fresh ? null : loadSavedGame();
 
+    const own = ownHelp(GAME_ID, EXTRA_CONTROLS);
     buildMenu(this, {
       gameId: GAME_ID,
       title: ['NEON', 'NONOGRAM'],
       colors: [NEON.cyan, NEON.pink],
-      help: `The numbers give the runs of filled cells in each row and column, in order. The clock starts with your first cell.\nMouse: left drag fill, right drag X    Touch: drag to paint, TOOL switches between fill and X\n${helpKeys(['left', 'right', 'up', 'down'], 'Arrows')} move    ${helpKeys('action', 'Space')} fill    ${helpKeys('alt', 'X')} / F mark X    T tool    Pad: A / B, X tool    Pause: ${helpKeys('pause', 'P')} / Start`,
+      help: `The numbers give the runs of filled cells in each row and column, in order. The clock starts with your first cell.\nMouse: left drag fill, right drag X    Touch: drag to paint, TOOL switches between fill and X\n${helpKeys(['left', 'right', 'up', 'down'], 'Arrows')} move    ${helpKeys('action', 'Space')} fill    ${helpKeys('alt', 'X')} / ${own.key('mark', 'F')} mark X    ${own.key('tool', 'T')} tool    Pad: A / B, ${own.button('tool', 'X')} tool    Pause: ${helpKeys('pause', 'P')} / Start`,
       startScene: saved ? SCENE.menu : SCENE.game,
       // The daily puzzle is the same for everyone on a given (UTC) date; "?mode=daily" opens on it.
       modes: saved
-        ? [
-            { label: 'CONTINUE', data: { resume: true } },
-            { label: 'NEW GAME', data: { fresh: true } },
-          ]
+        ? continueModes(saved.day)
         : [
             ...DIFFICULTY_ORDER.map((id) => ({ label: DIFFICULTIES[id].label, data: { difficulty: id } })),
             { label: DAILY_MODE_LABEL, data: { daily: true } },

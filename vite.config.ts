@@ -3,12 +3,18 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BASE, gamePages } from './build/game-pages.ts';
-import { thumbnailVersions } from './build/thumbnails.ts';
+import { licenses } from './build/licenses.ts';
+import { PHONE_PAGE, phonePage } from './build/phone-page.ts';
+import { fileIntegrity, thumbnailVersions } from './build/thumbnails.ts';
 import { thumbnailUrl } from './games/registry.ts';
 import registry from './games/registry.json' with { type: 'json' };
+import { PHONE_HOST } from './shared/phone-host.ts';
 
 const root = import.meta.dirname;
 const thumbnails = thumbnailVersions(registry, resolve(root, 'public'));
+
+/** Where the build is written, known once Vite has read its options. */
+let outDir = '';
 
 // Every games/<slug>/index.html becomes its own page. Folders starting with "_" (e.g. _template) are skipped.
 function discoverGames(): Record<string, string> {
@@ -38,13 +44,18 @@ export default defineConfig({
         ...discoverGames(),
       },
       output: {
-        manualChunks: (id) => (id.includes('node_modules/phaser') ? 'phaser' : undefined),
+        manualChunks: (id) => ['phaser', 'three'].find((engine) => id.includes(`node_modules/${engine}/`)),
       },
     },
   },
   plugins: [
+    { name: 'out-dir', configResolved: (config) => void (outDir = resolve(config.root, config.build.outDir)) },
     // Shared head tags, title, back link and loader for every game page.
     gamePages(registry),
+    // licenses.txt: the licenses of the libraries and fonts the site ships.
+    licenses(root),
+    // The page a friend's phone is paired through, if the site offers that (shared/phone-host.ts).
+    phonePage(PHONE_HOST),
     // Installable app with offline play: the service worker precaches the hub, every game and the shared
     // Phaser chunk, so once the arcade has loaded online it works with no connection at all.
     VitePWA({
@@ -76,27 +87,28 @@ export default defineConfig({
           { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: {
-        // A new version takes over as soon as it is installed, so shared/pwa.ts can reload the hub into it.
-        // The plugin only turns these on by itself when it injects the registration, and it does not here
-        // (injectRegister: false), so without them an update waits until every arcade tab is closed.
-        skipWaiting: true,
-        clientsClaim: true,
+      // The worker is src/sw/sw.ts; the list of files to save is put into it here.
+      strategies: 'injectManifest',
+      srcDir: 'src/sw',
+      filename: 'sw.ts',
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         // Only link previews fetch the share image, so it does not need to work offline. The card
-        // thumbnails are listed below by the versioned address the hub loads them from.
-        globIgnores: ['social.jpg', ...Object.keys(thumbnails)],
+        // thumbnails are listed below by the versioned address the hub loads them from. Pairing a phone needs the network anyway.
+        globIgnores: ['social.jpg', PHONE_PAGE, ...Object.keys(thumbnails)],
+        // The worker checks every file against these, both when it saves one and when it uses it.
+        manifestTransforms: [
+          (files) => ({ manifest: files.map((file) => ({ ...file, integrity: fileIntegrity(resolve(outDir, file.url)) })), warnings: [] }),
+        ],
         // No revision: the version is in the address, so the worker installs each thumbnail through the
         // HTTP cache and reuses what the hub has just downloaded (build/thumbnails.ts).
-        additionalManifestEntries: Object.keys(thumbnails).map((path) => ({ url: thumbnailUrl(path, thumbnails), revision: null })),
+        additionalManifestEntries: Object.keys(thumbnails).map((path) => ({
+          url: thumbnailUrl(path, thumbnails),
+          revision: null,
+          integrity: fileIntegrity(resolve(root, 'public', path)),
+        })),
         // Raised from Workbox's 2 MB default so the ~1.5 MB shared Phaser chunk keeps fitting as it grows.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        // Multi-page site: every page is precached by its own URL, so no single-page fallback.
-        navigateFallback: null,
-        // A game page opened on a mode or a daily challenge day (games/stack/?mode=daily&day=2026-11-13,
-        // shared/modes.ts) is still the precached page.
-        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^mode$/, /^day$/],
-        cleanupOutdatedCaches: true,
       },
     }),
   ],

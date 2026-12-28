@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_ID, HEIGHT, WIDTH } from '../config';
+import { EXTRA_CONTROLS } from '../controls';
+import { ownHelp } from '../../../shared/own-controls';
 import { DAILY_MODES } from '../../../shared/rng';
 import { buildMenu, SCENE } from '../../../shared/scenes';
 import { helpKeys } from '../../../shared/settings';
@@ -41,11 +43,12 @@ export class MenuScene extends Phaser.Scene {
       shape: Array.from({ length: 11 }, () => Phaser.Math.FloatBetween(0.72, 1.08)),
     }));
 
+    const own = ownHelp(GAME_ID, EXTRA_CONTROLS);
     buildMenu(this, {
       gameId: GAME_ID,
       title: ['ASTRO', 'BLASTER'],
       colors: [NEON.orange, NEON.cyan],
-      help: `Turn: ${helpKeys(['left', 'right'], '← →')} / stick    Thrust: ${helpKeys('up', '↑')}    Fire: ${helpKeys('action', 'Space')} / Z / A    Warp: ${helpKeys('alt', 'Shift / X')} / B\nTouch: left stick, FIRE and WARP buttons    Pause: ${helpKeys('pause', 'P')} / Start`,
+      help: `Turn: ${helpKeys(['left', 'right'], '← →')} / stick    Thrust: ${helpKeys('up', '↑')}    Fire: ${helpKeys('action', 'Space')} / ${own.key('fire', 'Z')} / A    Warp: ${helpKeys('alt', 'Shift / X')} / B\nTouch: left stick, FIRE and WARP buttons    Pause: ${helpKeys('pause', 'P')} / Start`,
       modes: DAILY_MODES,
     });
   }

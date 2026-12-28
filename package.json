@@ -15,20 +15,26 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "boot-check": "node scripts/boot-check.mjs",
     "new-game": "node scripts/new-game.mjs"
   },
   "dependencies": {
-    "phaser": "^4.2.1"
+    "bitecs": "^0.4.0",
+    "phaser": "^4.2.1",
+    "three": "^0.185.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^22.20.4",
-    "eslint": "^10.14.0",
+    "@types/node": "^22.20.7",
+    "@types/three": "^0.185.4",
+    "eslint": "^10.16.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.73.0",
-    "vite": "^8.3.8",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2",
+    "workbox-precaching": "^7.4.1"
   },
   "overrides": {
     "workbox-build": {

@@ -1,3 +1,5 @@
+import { countsAsRecord } from '../../shared/frame';
+import { fnv1a } from '../../shared/rng';
 import { CUSTOM_BEST_KEY, CUSTOM_KEY } from './config';
 import { type Level, parseLevel } from './rules';
 import { isRecord, loadJSON, savedNumber, saveJSON } from '../../shared/storage';
@@ -125,13 +127,7 @@ const ID = /^[0-9a-f]{16}$/;
 export function customId(rows: readonly string[]): string {
   const text = rows.join('\n');
   // Two 32-bit FNV-1a hashes from different starts.
-  return [0x811c9dc5, 0x01000193]
-    .map((seed) => {
-      let h = seed;
-      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-      return (h >>> 0).toString(16).padStart(8, '0');
-    })
-    .join('');
+  return [0x811c9dc5, 0x01000193].map((seed) => fnv1a(text, seed).toString(16).padStart(8, '0')).join('');
 }
 
 /** Checks the shape of saved custom bests: whole move counts above zero under level ids, and not too many. */
@@ -158,7 +154,7 @@ export function loadCustomBests(): CustomBests {
  */
 export function recordCustomSolve(bests: CustomBests, id: string, moves: number): { bests: CustomBests; improved: boolean } {
   const best = bests[id];
-  if (best !== undefined && best <= moves) return { bests, improved: false };
+  if (!countsAsRecord() || (best !== undefined && best <= moves)) return { bests, improved: false };
   const next = { ...bests };
   const ids = Object.keys(next);
   if (best === undefined && ids.length >= CUSTOM_MAX_BESTS) delete next[ids[0]];

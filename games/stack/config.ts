@@ -16,10 +16,6 @@ export const DAS_MS = 160;
 export const ARR_MS = 40;
 /** Seconds per row while soft dropping (or gravity, if that's already faster). */
 export const SOFT_DROP_SECONDS = 0.03;
-/** A grounded piece locks after this long without moving. */
-export const LOCK_DELAY_MS = 500;
-/** Moves or rotations that can reset the lock timer before it locks anyway. */
-export const MAX_LOCK_RESETS = 15;
 export const LINES_PER_LEVEL = 10;
 export const NEXT_PREVIEW = 3;
 /** Touch drag distance per column moved or row soft-dropped. */

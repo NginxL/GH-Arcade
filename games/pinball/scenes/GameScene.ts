@@ -53,12 +53,14 @@ import { type Table, tableFor, TABLES } from '../table';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameSeconds } from '../../../shared/frame';
+import { ownControls, ownHelp } from '../../../shared/own-controls';
 import { PauseController } from '../../../shared/pause';
-import { endRun, SCENE } from '../../../shared/scenes';
+import { endRun, SCENE, TURN_COLORS } from '../../../shared/scenes';
 import { getSettings, helpKeys } from '../../../shared/settings';
 import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
-import { burstEmitter, fadeInScene, floatText, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, showBanner } from '../../../shared/ui';
+import { type Turn, turnFrom, turnHudLines, type TurnData } from '../../../shared/turns';
+import { burstEmitter, fadeInScene, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, showBanner } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { reach, unlock } = trophiesFor<typeof TROPHIES>();
@@ -68,6 +70,8 @@ type BallState = 'ready' | 'live' | 'over';
 export class GameScene extends Phaser.Scene {
   /** The table in play, picked on the menu. */
   private table: Table = TABLES[0];
+  /** Whose run this is in the two-player TURNS mode, or null in a one-player game. */
+  private turn: Turn | null = null;
   private ball: Ball = { x: 0, y: 0, vx: 0, vy: 0 };
   private state: BallState = 'ready';
   private charge = 0;
@@ -103,8 +107,9 @@ export class GameScene extends Phaser.Scene {
     super(SCENE.game);
   }
 
-  init(data?: { table?: string }): void {
-    this.table = tableFor(data?.table);
+  init(data: { table?: string } & TurnData = {}): void {
+    this.table = tableFor(data.table);
+    this.turn = turnFrom(data);
     this.score = 0;
     this.ballsLeft = BALLS;
     this.multiplier = 1;
@@ -137,14 +142,21 @@ export class GameScene extends Phaser.Scene {
     this.multText = this.add.text(30, 238, '', { ...value, color: '#ffe45e' });
     this.add.text(30, 290, 'TABLE', label);
     this.add.text(30, 308, this.table.label, value);
-    // The rebindable keys follow the player's settings; Z and / are this game's own extras.
+    const turn = this.turn;
+    if (turn) {
+      turnHudLines(turn).forEach((line, i) =>
+        this.add.text(30, 360 + i * 16, line, { ...label, color: i === 0 ? hex(TURN_COLORS[turn.player]) : label.color }),
+      );
+    }
+    // The keys and buttons follow the player's settings.
     // The pixel font has no arrow glyphs, so arrows are spelled out.
     const words: Record<string, string> = { '←': 'LEFT', '→': 'RIGHT', '↑': 'UP', '↓': 'DOWN' };
     const spell = (keys: string) => keys.toUpperCase().replace(/[←→↑↓]/g, (arrow) => words[arrow]);
     // One line per flipper once rebound, so the column stays clear of the table.
     const flipKeys = spell(helpKeys(['left', 'right'], 'LEFT / RIGHT\nA D')).replace(', ', '\n');
     const launchKeys = spell(`${helpKeys('action', 'SPACE')} / ${helpKeys('down', 'DOWN')}`);
-    const help = ['FLIPPERS', `${flipKeys} / Z /`, 'LB RB', '', 'LAUNCH', `HOLD ${launchKeys}`, '', 'TOUCH', 'HOLD EACH SIDE'];
+    const own = ownHelp(GAME_ID, EXTRA_CONTROLS);
+    const help = ['FLIPPERS', `${flipKeys} / ${spell(`${own.key('flipL', 'Z')} ${own.key('flipR', '/')}`)}`, `${own.button('flipL', 'LB')} ${own.button('flipR', 'RB')}`.toUpperCase(), '', 'LAUNCH', `HOLD ${launchKeys}`, '', 'TOUCH', 'HOLD EACH SIDE'];
     this.add.text(WIDTH - 30, 80, help.join('\n'), { ...label, align: 'right', lineSpacing: 8 }).setOrigin(1, 0);
 
     this.flippers = this.table.flipperPivots.map((pivot, i) => {
@@ -153,7 +165,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Z and / and the shoulder buttons and triggers work the flippers too (controls.ts).
-    this.controls = new ArcadeControls(this, EXTRA_CONTROLS);
+    this.controls = new ArcadeControls(this, ownControls(GAME_ID, EXTRA_CONTROLS));
     this.pause = new PauseController(this, this.controls, { canPause: () => this.state !== 'over' });
     this.bindTouch();
     this.readyBall();

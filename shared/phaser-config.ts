@@ -1,12 +1,10 @@
 import Phaser from 'phaser';
-import { onUnlock } from './achievements';
+import { nameCanvas } from './announce';
+import { bootPage, followGameSpeed } from './boot';
 import { hideLoader, initGameChrome, showBootError } from './chrome';
-import { markRunStart, setGameSpeed, simDelta } from './frame';
-import { registerOffline } from './pwa';
+import { markRunStart, simDelta } from './frame';
 import { SCENE } from './scenes';
-import { getSettings, onSettingsChange } from './settings';
-import { initStorageNotice } from './storage-notice';
-import { showToast } from './toast';
+import { getSettings } from './settings';
 import { PIXEL_FONT } from './ui';
 
 export interface ArcadeGameOptions {
@@ -40,14 +38,13 @@ function applyReducedMotion(): void {
  * a scene's update() (and so `frameMs` / `frameSeconds`), timers, tweens, physics, animations and
  * particles. The setting is followed live, so a change from the pause menu or the hub applies at once.
  *
- * It also keeps the "assisted run" mark (shared/frame.ts) honest: a new run can only begin from the
- * menu, the game-over screen or the pause menu's RESTART, so the mark starts afresh while one of the
- * first two is showing, and never part of the way through a run.
+ * Clear the previous run in the menu or on the game-over screen. Explicit RESTART, REMATCH and
+ * each new Crates level clear it where they start the next run; rounds and turns within a match
+ * keep it. PauseController marks frames actually played below full speed.
  */
 function applyGameSpeed(game: Phaser.Game): void {
-  setGameSpeed(getSettings().gameSpeed);
+  followGameSpeed();
   markRunStart();
-  onSettingsChange((s) => setGameSpeed(s.gameSpeed));
   const step = game.step;
   game.step = (time: number, delta: number) => {
     if (game.scene.isActive(SCENE.menu) || game.scene.isActive(SCENE.gameOver)) markRunStart();
@@ -77,7 +74,10 @@ function createArcadeGame(opts: ArcadeGameOptions): Phaser.Game {
   });
   applyGameSpeed(game);
   // Swap the page's "loading" placeholder for the game once its first frame is drawn.
-  game.events.once(Phaser.Core.Events.POST_RENDER, hideLoader);
+  game.events.once(Phaser.Core.Events.POST_RENDER, () => {
+    nameCanvas(game.canvas);
+    hideLoader();
+  });
   // Handy for debugging and automated tests in `npm run dev`; stripped from production builds.
   if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
   return game;
@@ -88,14 +88,8 @@ function createArcadeGame(opts: ArcadeGameOptions): Phaser.Game {
  * Use this from each game's main.ts.
  */
 export async function startArcadeGame(opts: ArcadeGameOptions): Promise<Phaser.Game> {
-  // An error before the first frame (a scene's create() throwing, a failed import) would otherwise
-  // leave LOADING on screen forever. showBootError is a no-op once the game has rendered.
-  window.addEventListener('error', showBootError);
-  window.addEventListener('unhandledrejection', showBootError);
-  registerOffline();
+  bootPage();
   initGameChrome((opts.width ?? 800) / (opts.height ?? 600));
-  onUnlock((t) => showToast('Trophy unlocked', t.title));
-  initStorageNotice();
   try {
     await Promise.race([document.fonts.load(`16px ${PIXEL_FONT}`), new Promise((r) => setTimeout(r, 1500))]);
   } catch {

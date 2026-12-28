@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in a game or the hub went wrong, froze or broke.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Support is best effort, with no guaranteed response time.
+        Search the open and closed issues first: someone may have reported it already.
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      description: Which game, or "the hub" if it happens on the hub page.
+      placeholder: "Neon Stack, or the hub"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: Which browser you played in, and its version if you know it.
+      placeholder: "Chrome 131"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Computer, phone or tablet, and whether you played with a keyboard, gamepad or touch screen.
+      placeholder: "Computer, keyboard"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, one step per line, from opening the game or hub.
+      placeholder: |
+        1. Open Neon Stack
+        2. Start a game
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: A screenshot helps when the problem is something you see. Check that it shows nothing you would not share.
+    validations:
+      required: true

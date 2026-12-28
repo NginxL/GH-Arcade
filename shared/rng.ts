@@ -1,4 +1,4 @@
-import { linkedDay } from './modes';
+import { linkedDay, modeAsked, withoutDay } from './modes';
 import { isRecord, loadJSON, saveJSON, savedNumber, STORAGE_PREFIX } from './storage';
 
 /**
@@ -18,19 +18,16 @@ export interface Rng {
   shuffle: <T>(list: readonly T[]) => T[];
 }
 
-/** Turns any text into a 32-bit number (FNV-1a), so seeds can be words or dates. */
-function hash(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
+/** FNV-1a 32-bit hash of `text` from `seed` (the standard offset basis by default). */
+export function fnv1a(text: string, seed = 0x811c9dc5): number {
+  let h = seed;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return h >>> 0;
 }
 
 /** A small, fast generator (mulberry32). The same seed always produces the same sequence. */
 export function createRng(seed: number | string): Rng {
-  let state = typeof seed === 'number' ? seed >>> 0 : hash(seed);
+  let state = typeof seed === 'number' ? seed >>> 0 : fnv1a(seed);
   const next = () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
@@ -59,6 +56,11 @@ export function dailySeed(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** A day as a whole number, 20261113 for 2026-11-13: how an unfinished daily board remembers its day. */
+export function dayNumber(day: string): number {
+  return Number(day.replaceAll('-', ''));
+}
+
 /** Milliseconds from `now` until the next daily challenge starts, which is the next midnight UTC. */
 export function msUntilNextDaily(now: number = Date.now()): number {
   const DAY_MS = 86_400_000;
@@ -74,27 +76,48 @@ export function waitText(ms: number): string {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const LEGACY_DAY = /^(.+):daily:(\d{4}-\d{2}-\d{2})$/;
 /** How many days of daily results are kept per game; older ones are dropped. */
 export const DAILY_KEEP = 60;
 /** A game's daily bests live in one saved record, keyed by day. */
 const dailyKey = (game: string) => `${game}:daily`;
+const legacyByStorage = new WeakMap<Storage, Map<string, [string, string][]>>();
+
+/** Scans `storage` once per page load and returns any legacy daily keys grouped for `game`. */
+function legacyDaysFor(storage: Storage, game: string): [string, string][] | undefined {
+  let byGame = legacyByStorage.get(storage);
+  if (!byGame) {
+    byGame = new Map();
+    const len = storage.length;
+    for (let i = 0; i < len; i++) {
+      const key = storage.key(i);
+      if (!key?.startsWith(STORAGE_PREFIX)) continue;
+      const match = key.slice(STORAGE_PREFIX.length).match(LEGACY_DAY);
+      if (!match) continue;
+      const [, slug, day] = match;
+      const list = byGame.get(slug) ?? [];
+      list.push([day, key]);
+      byGame.set(slug, list);
+    }
+    legacyByStorage.set(storage, byGame);
+  }
+  const keys = byGame.get(game);
+  byGame.delete(game);
+  return keys;
+}
 
 /**
  * Daily bests were first saved one key per day ("<slug>:daily:<date>"), which grew without limit.
  * Folds any such keys for a game into `history` (keeping the higher score) and removes them.
- * Returns true if anything was folded. Old backups restore those keys, so this runs on every read.
+ * Returns true if anything was folded. Old backups restore those keys, and restoring one reloads the
+ * page, so one scan per page finds them all.
  */
 function foldLegacyDays(game: string, history: Record<string, number>): boolean {
-  const prefix = `${STORAGE_PREFIX}${game}:daily:`;
   let changed = false;
   try {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(prefix) && DAY.test(key.slice(prefix.length))) keys.push(key);
-    }
-    for (const key of keys) {
-      const day = key.slice(prefix.length);
+    const keys = legacyDaysFor(localStorage, game);
+    if (!keys) return false;
+    for (const [day, key] of keys) {
       const score = savedNumber(loadJSON<unknown>(key.slice(STORAGE_PREFIX.length), 0));
       if (score > (history[day] ?? 0)) history[day] = score;
       localStorage.removeItem(key);
@@ -241,6 +264,13 @@ export function takeLinkedDayPlayed(): boolean {
   return played;
 }
 
+/** Back on a game's menu after a run from a linked day: the link has done its job, so the day leaves the address and DAILY is today's again. */
+export function dropPlayedDay(): void {
+  if (!takeLinkedDayPlayed()) return;
+  const { pathname, search, hash } = window.location;
+  window.history.replaceState(window.history.state, '', pathname + withoutDay(search) + hash);
+}
+
 /**
  * The daily challenge a game scene was started for, or null for a normal game. Call it from the
  * scene's init() with the data the menu passed (`{ daily: true }` from DAILY_MODES).
@@ -259,6 +289,21 @@ export function dailyRunFrom(
   if (linked) linkedDayPlayed = true;
   const day = linked ?? today;
   return { day, past: day !== today, rng: (part) => dailyRng(game, day, part) };
+}
+
+/**
+ * The menu options of a game with an unfinished board saved, for `buildMenu`'s `modes`: CONTINUE and
+ * NEW GAME. When the page address asks for a daily challenge the saved board is not (`savedDay` is
+ * its day, or null for a normal one), DAILY stands between them, and the address selects it.
+ */
+export function continueModes(savedDay: string | null, search: string = typeof location === 'undefined' ? '' : location.search) {
+  const today = dailySeed();
+  const asked = modeAsked(search, DAILY_MODE_LABEL) ? (linkedDay(search, today, DAILY_KEEP) ?? today) : null;
+  return [
+    { label: 'CONTINUE', data: { resume: true } },
+    ...(asked !== null && asked !== savedDay ? [{ label: DAILY_MODE_LABEL, data: { daily: true } }] : []),
+    { label: 'NEW GAME', data: { fresh: true } },
+  ];
 }
 
 /** Random choices for one part of a run. */

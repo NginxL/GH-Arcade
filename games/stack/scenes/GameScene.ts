@@ -9,8 +9,6 @@ import {
   GAME_ID,
   HEIGHT,
   LINES_PER_LEVEL,
-  LOCK_DELAY_MS,
-  MAX_LOCK_RESETS,
   NEXT_PREVIEW,
   PIECE_COLORS,
   SOFT_DROP_SECONDS,
@@ -31,6 +29,8 @@ import {
   HIDDEN_ROWS,
   LINE_POINTS,
   lock,
+  LOCK_DELAY_MS,
+  LockDelay,
   type Piece,
   type PieceType,
   ROTATIONS,
@@ -43,10 +43,11 @@ import {
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameMs } from '../../../shared/frame';
+import { ownControls } from '../../../shared/own-controls';
 import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE, TURN_COLORS } from '../../../shared/scenes';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
-import { type Turn, turnFrom, turnHudLines, type TurnData } from '../../../shared/turns';
+import { dailyAllowed, type Turn, turnFrom, turnHudLines, type TurnData } from '../../../shared/turns';
 import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { isTouchDevice, VirtualButton } from '../../../shared/touch';
@@ -115,9 +116,7 @@ export class GameScene extends Phaser.Scene {
   private backToBack = false;
 
   private gravityAcc = 0;
-  private lockTimer = 0;
-  private lockResets = 0;
-  private lowestY = 0;
+  private lockDelay = new LockDelay(0);
   private dasDir = 0;
   private dasTimer = 0;
   private arrTimer = 0;
@@ -146,7 +145,7 @@ export class GameScene extends Phaser.Scene {
     this.turn = turnFrom(data);
     // Daily challenge: the piece order is seeded from the date, so everyone gets the same game today.
     // A run of the TURNS mode is never one.
-    this.daily = this.turn ? null : dailyRunFrom(data, GAME_ID);
+    this.daily = dailyAllowed(data) ? dailyRunFrom(data, GAME_ID) : null;
     this.bag = new Bag(this.daily?.rng().next);
     this.holdType = null;
     this.canHold = true;
@@ -189,7 +188,7 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
-    this.controls = new ArcadeControls<Extra>(this, EXTRA_CONTROLS);
+    this.controls = new ArcadeControls<Extra>(this, ownControls(GAME_ID, EXTRA_CONTROLS));
     this.pause = new PauseController(this, this.controls, { canPause: () => this.state !== 'over' });
 
     if (isTouchDevice()) {
@@ -333,33 +332,16 @@ export class GameScene extends Phaser.Scene {
     }
 
     const grounded = collides(this.board, { ...this.piece, y: this.piece.y + 1 });
-    if (grounded) {
-      this.lockTimer += delta;
-      if (this.lockTimer >= LOCK_DELAY_MS) this.lockPiece();
-    } else {
-      this.lockTimer = 0;
-    }
+    if (this.lockDelay.tick(grounded, delta)) this.lockPiece();
     this.updateHud();
   }
 
   // ---------------------------------------------------------------- actions
 
-  /** Replaces the active piece, tracking the lowest row reached (a new low resets lock resets). */
+  /** Replaces the active piece, tracking the lowest row it reached. */
   private setPiece(p: Piece): void {
-    if (p.y > this.lowestY) {
-      this.lowestY = p.y;
-      this.lockResets = 0;
-      this.lockTimer = 0;
-    }
+    this.lockDelay.reached(p.y);
     this.piece = p;
-  }
-
-  /** Moving or rotating while grounded buys more time, up to MAX_LOCK_RESETS. */
-  private afterManipulation(): void {
-    if (this.lockResets < MAX_LOCK_RESETS) {
-      this.lockTimer = 0;
-      this.lockResets++;
-    }
   }
 
   private shift(dir: number): boolean {
@@ -367,7 +349,7 @@ export class GameScene extends Phaser.Scene {
     const moved = tryMove(this.board, this.piece, dir, 0);
     if (!moved) return false;
     this.setPiece(moved);
-    this.afterManipulation();
+    this.lockDelay.manipulated();
     tone({ freq: 300, duration: 0.025, type: 'square', volume: 0.025 });
     return true;
   }
@@ -385,7 +367,7 @@ export class GameScene extends Phaser.Scene {
     const rotated = tryRotate(this.board, this.piece, dir);
     if (!rotated) return;
     this.setPiece(rotated);
-    this.afterManipulation();
+    this.lockDelay.manipulated();
     tone({ freq: dir === 1 ? 520 : 440, duration: 0.04, type: 'triangle', volume: 0.05 });
   }
 
@@ -435,9 +417,7 @@ export class GameScene extends Phaser.Scene {
     // Drop one row straight away so the piece is visible immediately.
     p = tryMove(this.board, p, 0, 1) ?? p;
     this.piece = p;
-    this.lowestY = p.y;
-    this.lockTimer = 0;
-    this.lockResets = 0;
+    this.lockDelay = new LockDelay(p.y);
     this.gravityAcc = 0;
   }
 
@@ -545,7 +525,7 @@ export class GameScene extends Phaser.Scene {
         this.cells.stamp(ghost, BOARD_X + c.x * CELL, BOARD_Y + (c.y - HIDDEN_ROWS) * CELL);
       }
       // Pulse slightly as the lock timer runs out.
-      const lockAlpha = 1 - (this.lockTimer / LOCK_DELAY_MS) * 0.35;
+      const lockAlpha = 1 - (this.lockDelay.timer / LOCK_DELAY_MS) * 0.35;
       for (const c of cellsOf(this.piece)) {
         if (c.y < HIDDEN_ROWS) continue;
         this.drawCell(BOARD_X + c.x * CELL, BOARD_Y + (c.y - HIDDEN_ROWS) * CELL, CELL, color, lockAlpha);

@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import { DEFAULT_KEYS } from './default-keys';
 import { playRumble, STICK_PRESS } from './gamepad';
-import { DEFAULT_PAD_BUTTONS, getSettings, type RebindableAction, seatKeyCodesFor, sharedKeyCodes } from './settings';
+import { DEFAULT_PAD_BUTTONS, getSettings, isSharedAction, type RebindableAction, seatKeyCodesFor, sharedKeyCodes } from './settings';
+
+/** The index of the gamepad each seat has, for each running scene. */
+const seatPads = new WeakMap<Phaser.Scene, { 1?: number; 2?: number }>();
 
 /**
  * Unified input for arcade games: keyboard, gamepad and on-screen touch controls behind one API.
@@ -65,6 +68,8 @@ export class ArcadeControls<Extra extends string = never> {
   /** The pad found for this frame, and whether it has been looked up yet (see `pad`). */
   private framePad: Phaser.Input.Gamepad.Gamepad | undefined;
   private padKnown = false;
+  /** Set to pass this seat's rumbles on to something that is not a gamepad, such as a friend's phone. */
+  onRumble?: (strength: number, ms: number) => void;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -90,7 +95,10 @@ export class ArcadeControls<Extra extends string = never> {
       });
     }
     scene.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.refresh, this);
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.refresh, this));
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      scene.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.refresh, this);
+      seatPads.delete(scene);
+    });
   }
 
   /**
@@ -103,7 +111,7 @@ export class ArcadeControls<Extra extends string = never> {
     const { bindings: custom, padBindings } = getSettings();
     for (const [name, b] of Object.entries(DEFAULT_BINDINGS) as [DefaultAction, Binding][]) {
       const keys = this.options.player
-        ? name === 'pause' || name === 'mute'
+        ? isSharedAction(name)
           ? sharedKeyCodes(name)
           : seatKeyCodesFor(this.options.player, name)
         : custom[name]
@@ -120,7 +128,7 @@ export class ArcadeControls<Extra extends string = never> {
   }
 
   /**
-   * This seat's gamepad: the first connected pad for solo play, or pad 1 / pad 2 in two-player games.
+   * This seat's gamepad: the first connected pad for solo play, or the seat's own in two-player games (see seatPad).
    * It is looked up once per frame (the buttons, the stick and the axes all read it several times)
    * and again at the start of the next.
    */
@@ -128,15 +136,26 @@ export class ArcadeControls<Extra extends string = never> {
     if (!this.padKnown) {
       this.padKnown = true;
       const gp = this.scene.input.gamepad;
-      this.framePad =
-        !gp || gp.total === 0
-          ? undefined
-          : gp
-              .getAll()
-              .filter((p) => p.connected)
-              .sort((a, b) => a.index - b.index)[(this.options.player ?? 1) - 1];
+      const pads = !gp || gp.total === 0 ? [] : gp.getAll().filter((p) => p.connected).sort((a, b) => a.index - b.index);
+      this.framePad = this.options.player ? this.seatPad(this.options.player, pads) : pads[0];
     }
     return this.framePad;
+  }
+
+  /**
+   * The pad of one seat. A seat keeps the pad it first got for as long as the scene runs, so when
+   * player 1's pad drops out, player 2's stays with player 2, and the next pad to connect goes to
+   * the seat without one.
+   */
+  private seatPad(seat: 1 | 2, pads: Phaser.Input.Gamepad.Gamepad[]): Phaser.Input.Gamepad.Gamepad | undefined {
+    const seats = seatPads.get(this.scene) ?? {};
+    seatPads.set(this.scene, seats);
+    const free = pads.filter((p) => p.index !== seats[1] && p.index !== seats[2]);
+    // Both seats are filled whichever one asks, so the order they ask in does not matter.
+    for (const s of [1, 2] as const) {
+      if (!pads.some((p) => p.index === seats[s])) seats[s] = free.shift()?.index ?? seats[s];
+    }
+    return pads.find((p) => p.index === seats[seat]);
   }
 
   get usingGamepad(): boolean {
@@ -151,6 +170,7 @@ export class ArcadeControls<Extra extends string = never> {
   rumble(strength: number, ms: number): void {
     if (!getSettings().rumble) return;
     playRumble(this.pad?.pad?.vibrationActuator, strength, ms);
+    this.onRumble?.(strength, ms);
   }
 
   /** Adds an extra source (e.g. an on-screen button) that holds a binding down. */

@@ -263,3 +263,38 @@ export class FakeGameObject extends FakeEmitter {
     return this;
   }
 }
+
+/**
+ * Something that answers to everything: any property or call gives another one like it, and it counts
+ * as 0. It stands in for the drawing a scene does (graphics, particles, cameras) in a test of the
+ * scene's rules, where only the parts under test are given real values.
+ */
+export function anything(): never {
+  // A plain function, not an arrow, so the proxy can also stand in for a class.
+  const target = function () {};
+  const proxy: unknown = new Proxy(target, {
+    get: (_t, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'then' ? undefined : proxy),
+    set: () => true,
+    apply: () => proxy,
+    construct: () => proxy as object,
+  });
+  return proxy as never;
+}
+
+/** The controls of one player, driven by hand: names in `down` are held, names in `pressed` were pressed this frame. */
+export class FakeControls {
+  readonly down = new Set<string>();
+  readonly pressed = new Set<string>();
+  readonly stick = { x: 0, y: 0 };
+  axisX = 0;
+  axisY = 0;
+  isDown(name: string): boolean {
+    return this.down.has(name);
+  }
+  justPressed(name: string): boolean {
+    return this.pressed.has(name);
+  }
+  rumble(): void {}
+  addVirtual(): void {}
+  setStick(): void {}
+}

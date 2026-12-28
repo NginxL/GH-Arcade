@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTurnRun, secondTurnData, setTurnRun, turnFrom, turnHudLines, TURNS_START, turnsResult, withTurns } from './turns';
+import { beatLine, dailyAllowed, isTurnRun, secondTurnData, setTurnRun, turnFrom, turnHudLines, TURNS_START, turnsResult, withTurns } from './turns';
 
 describe('turns', () => {
   it('adds TURNS after a menu\'s own modes, or beside PLAY when it had none', () => {
@@ -28,6 +28,16 @@ describe('turns', () => {
     expect(turnFrom({ turns: true, turn: 2, firstScore: 'many' })).toEqual({ player: 2, toBeat: 0 });
   });
 
+  it('disallows daily challenges in a turn run', () => {
+    expect(dailyAllowed({ turns: true, daily: true })).toBe(false);
+    expect(dailyAllowed({ turns: true })).toBe(false);
+    expect(dailyAllowed({ turns: true, turn: 2, firstScore: 500, daily: true })).toBe(false);
+    expect(dailyAllowed({ daily: true })).toBe(true);
+    expect(dailyAllowed({ turns: false, daily: true })).toBe(true);
+    expect(dailyAllowed({ turn: 2, firstScore: 500, daily: true })).toBe(true);
+    expect(dailyAllowed(undefined)).toBe(true);
+  });
+
   it('starts the second turn with the first score on top of the restart data', () => {
     expect(secondTurnData(TURNS_START, 1200)).toEqual({ turns: true, turn: 2, firstScore: 1200 });
     expect(secondTurnData({ turns: true, level: 3 }, 40)).toEqual({ turns: true, level: 3, turn: 2, firstScore: 40 });
@@ -39,6 +49,11 @@ describe('turns', () => {
     expect(turnsResult(1200, 900)).toEqual({ winner: 1, title: 'PLAYER 1 WINS!', tally: `${(1200).toLocaleString()} - 900` });
     expect(turnsResult(900, 1200)).toMatchObject({ winner: 2, title: 'PLAYER 2 WINS!' });
     expect(turnsResult(0, 0)).toEqual({ winner: 0, title: 'DRAW', tally: '0 - 0' });
+  });
+
+  it('formats the score to beat line', () => {
+    expect(beatLine(12400)).toBe(`BEAT ${(12400).toLocaleString()}`);
+    expect(beatLine(0)).toBe('BEAT 0');
   });
 
   it('labels the HUD with the player and the score to beat', () => {

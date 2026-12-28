@@ -81,6 +81,15 @@ export function streakAfter(s: Streak, level: CpuLevel, won: boolean): Streak {
   return nextStreak(s, won);
 }
 
+/**
+ * The streak to save when a vs-CPU match ends. A match that may set no record (`counts`, see
+ * countsAsRecord in shared/frame.ts) leaves it as it was `before`, also when the match had already
+ * been saved as a loss.
+ */
+export function finishedStreak(before: Streak, level: CpuLevel, won: boolean, counts: boolean): Streak {
+  return counts ? streakAfter(before, level, won) : before;
+}
+
 /** The streak after a finished vs-CPU match: one longer on a win, back to zero on a loss. */
 export function nextStreak(s: Streak, won: boolean): Streak {
   const current = won ? s.current + 1 : 0;

@@ -282,6 +282,15 @@ describe('chord', () => {
 });
 
 describe('seededBoard', () => {
+  it('pins the start and mine positions of a past daily', () => {
+    const { board, start } = seededBoard(DIFFICULTIES.medium, dailyRng('mines', '2026-11-13', 'board').next);
+    expect(start).toBe(135);
+    expect(board.mines.flatMap((mine, i) => mine ? [i] : [])).toEqual([
+      4, 7, 8, 15, 16, 20, 35, 39, 40, 43, 49, 62, 72, 76, 79, 84, 92, 101,
+      103, 111, 119, 122, 143, 144, 147, 157, 162, 164, 176, 182, 184, 187, 196, 197, 210, 211,
+    ]);
+  });
+
   it('gives every player the same daily board and start, which opens an area', () => {
     const d = DIFFICULTIES.medium;
     const a = seededBoard(d, dailyRng('mines', '2026-11-15', 'board').next);

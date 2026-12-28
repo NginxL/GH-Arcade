@@ -124,7 +124,8 @@
     "description": "Two glowing tables of bumpers, slingshots, drop targets and rollover lanes. Build the multiplier to x5 across three balls.",
     "tags": [
       "arcade",
-      "action"
+      "action",
+      "2-player"
     ],
     "accent": "#ff2e97",
     "controls": "Left / right / hold sides / gamepad",
@@ -172,9 +173,10 @@
   {
     "slug": "crates",
     "title": "Neon Crates",
-    "description": "Push glowing crates onto their targets across 15 hand-built warehouse puzzles. Push one at a time, never pull, and chase par on every level.",
+    "description": "Push glowing crates onto their targets across 15 hand-built warehouse puzzles, or take on a new one every day. Push one at a time, never pull, and chase par on every level.",
     "tags": [
-      "puzzle"
+      "puzzle",
+      "daily"
     ],
     "accent": "#8a9bff",
     "controls": "Arrows + Z/R / swipe / d-pad",
@@ -255,7 +257,8 @@
     "tags": [
       "memory",
       "casual",
-      "daily"
+      "daily",
+      "2-player"
     ],
     "accent": "#ff5ecb",
     "controls": "Arrows / WASD / d-pad, or tap a pad",
@@ -303,5 +306,20 @@
     "controls": "Hold Space / Up / A / the screen to thrust",
     "thumbnail": "thumbs/glide.jpg",
     "added": "2026-12-03"
+  },
+  {
+    "slug": "drift",
+    "title": "Drift Rig",
+    "description": "Fly a mining rig that never quite stops. Match speed with an asteroid to drill it, scoop up the ore, fit upgrades, and hold off a growing swarm of wrecks.",
+    "tags": [
+      "action",
+      "shooter",
+      "3d",
+      "daily"
+    ],
+    "accent": "#f2c14e",
+    "controls": "WASD + mouse, or arrows + Shift / two touch sticks / gamepad",
+    "thumbnail": "thumbs/drift.jpg",
+    "added": "2026-12-24"
   }
 ]

@@ -1,3 +1,5 @@
+import { isTurnRun } from './turns';
+
 /**
  * The longest frame a game simulates, in milliseconds. A frame that took longer (a stalled tab, a
  * slow phone, a debugger pause) is played as if it took this long, so nothing jumps through a wall
@@ -33,7 +35,6 @@ let assisted = false;
 /** Sets the game speed. Anything that is not a share of full speed (above 1, zero or less, not a number) counts as full speed. */
 export function setGameSpeed(next: number): void {
   speed = next > 0 && next < 1 ? next : 1;
-  if (speed < 1) assisted = true;
 }
 
 export function gameSpeed(): number {
@@ -48,18 +49,33 @@ export function simDelta(deltaMs: number): number {
   return deltaMs * speed;
 }
 
-/** Starts watching a new run: it counts as assisted from here on if the game is slowed now or is slowed before it ends. */
+/** Marks a positive gameplay frame, not a speed setting selected while the run is paused. */
+export function notePlayedFrame(deltaMs: number): void {
+  if (deltaMs > 0 && speed < 1) assisted = true;
+}
+
+/** Starts watching a new run; any slowed frame played from here on marks it assisted. */
 export function markRunStart(): void {
-  assisted = speed < 1;
+  assisted = false;
 }
 
 /**
  * True when any part of the current run was played below full speed. Such a run is shown as an
- * assisted one and must not set a best score, a daily result or a trophy: a daily challenge is
+ * assisted one, counts as a play and keeps scores of its own (recordAssistedRun in
+ * achievements.ts), but must not set a best score, a daily result or a trophy: a daily challenge is
  * meant to be the same for everyone. Turning the speed back up mid-run does not clear it.
  */
 export function runAssisted(): boolean {
   return assisted;
+}
+
+/**
+ * Whether the current run may change a record the game keeps for itself (a best per mode, a best
+ * time, a streak): not when it was slowed by the speed assist, nor in a two-player TURNS run. The
+ * shared records check this on their own; a game that saves its own bests asks here first.
+ */
+export function countsAsRecord(): boolean {
+  return !assisted && !isTurnRun();
 }
 
 /** The longest frame a scored clock counts, in milliseconds: enough to absorb a wake from sleep, no more. */

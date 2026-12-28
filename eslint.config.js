@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', '.vite/', '.claude-reports/'] },
+  { ignores: ['dist/', 'node_modules/', '.vite/', '.claude-reports/', 'vendor/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -17,7 +17,7 @@ export default tseslint.config(
     // Node scripts and config files.
     files: ['scripts/**/*.mjs', '*.config.{js,ts}'],
     languageOptions: {
-      globals: { console: 'readonly', process: 'readonly' },
+      globals: { console: 'readonly', process: 'readonly', URL: 'readonly' },
     },
   },
 );

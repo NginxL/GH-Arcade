@@ -1,18 +1,18 @@
 import Phaser from 'phaser';
-import { clearRecentUnlocks, drainRecentUnlocks, getHighScore, recordDailyPlay, recordRun, TOP_SIZE, type Trophy } from './achievements';
+import { clearRecentUnlocks, getAssistScores, getHighScore, TOP_SIZE, type Trophy } from './achievements';
+import { announce } from './announce';
 import { ArcadeControls } from './controls';
-import { runAssisted } from './frame';
+import { markRunStart, runAssisted } from './frame';
 import { OptionMenu } from './menu';
-import { modeIndex, modeQuery, withoutDay } from './modes';
-import { DAILY_MODE_LABEL, dailyResult, pastDailyLine, playedDaily, takeLinkedDayPlayed } from './rng';
+import { modeIndex, scoreToBeat, takeBeatResult } from './modes';
+import { dropPlayedDay } from './rng';
+import { ASSIST_LINE, type EndedRun, finishRun, recordGameOver } from './run-record';
 import { playNotes, SUCCESS_NOTES } from './sfx';
 import { keyLabel } from './settings';
-import { requestPersistence } from './storage';
-import { canShare, resultText, shareResult } from './share';
-import { openSharePanel } from './share-panel';
-import { showToast } from './toast';
+import { canShare } from './share';
+import { shareRun } from './share-run';
 import { isTouchDevice } from './touch';
-import { secondTurnData, setTurnRun, type Turn, turnFrom, TURNS_START, turnsResult, withTurns } from './turns';
+import { beatLine, secondTurnData, setTurnRun, type Turn, turnFrom, TURNS_START, turnsResult, withTurns } from './turns';
 import { blinkingPrompt, fadeInScene, fadeToScene, MUTED_COLOR, NEON, neonText, onStart } from './ui';
 
 /**
@@ -43,6 +43,13 @@ export interface MenuOptions {
    * turn with turnFrom(), and such a run sets no high score, daily result or trophy.
    */
   turns?: boolean;
+  /** An optional setup screen beside the mode picker. It can hold a start for a seat change. */
+  lobby?: (scene: Phaser.Scene, gameId: string, controls: ArcadeControls, modes: OptionMenu) => ((data: object) => boolean) | undefined;
+}
+
+/** What starts a run where there is nothing to choose. */
+function startPrompt(): string {
+  return isTouchDevice() ? 'TAP TO START' : `CLICK OR PRESS ${keyLabel('action', true)}`;
 }
 
 /**
@@ -60,8 +67,13 @@ export function buildMenu(scene: Phaser.Scene, opts: MenuOptions): void {
   neonText(scene, width / 2, 170, top, 56, c1);
   neonText(scene, width / 2, 240, bottom, 56, c2);
 
+  announce(`${top} ${bottom}`);
   const best = getHighScore(opts.gameId);
-  if (best > 0) neonText(scene, width / 2, 320, `BEST ${best.toLocaleString()}`, 16, NEON.yellow);
+  const beat = scoreToBeat();
+  const lines = [...(best > 0 ? [`BEST ${best.toLocaleString()}`] : []), ...(beat === null ? [] : [beatLine(beat)])];
+  // One line for both: some games write their own just below it.
+  if (lines.length) neonText(scene, width / 2, 320, lines.join('   '), 16, NEON.yellow);
+  for (const line of lines) announce(line);
 
   scene.add
     .text(width / 2, height - 60, opts.help, {
@@ -75,14 +87,12 @@ export function buildMenu(scene: Phaser.Scene, opts: MenuOptions): void {
 
   const startScene = opts.startScene ?? SCENE.game;
   // Back on the menu after a run from a linked day: the link has done its job, so DAILY is today's again.
-  if (takeLinkedDayPlayed()) {
-    const { pathname, search, hash } = window.location;
-    window.history.replaceState(window.history.state, '', pathname + withoutDay(search) + hash);
-  }
+  dropPlayedDay();
   const modes = opts.turns ? withTurns(opts.modes, opts.startData) : opts.modes;
   if (modes) {
     let started = false;
-    new OptionMenu(scene, new ArcadeControls(scene), {
+    const controls = new ArcadeControls(scene);
+    const menu = new OptionMenu(scene, controls, {
       x: width / 2,
       y: 410,
       // Three or more choices sit closer together to fit the screen.
@@ -95,62 +105,23 @@ export function buildMenu(scene: Phaser.Scene, opts: MenuOptions): void {
       items: modes.map((m) => ({
         label: m.label,
         onSelect: () => {
-          if (started) return;
+          if (started || (ready && !ready(m.data))) return;
           started = true;
           setTurnRun(turnFrom(m.data) !== null);
           fadeToScene(scene, startScene, m.data);
         },
       })),
     });
+    const ready = opts.lobby?.(scene, opts.gameId, controls, menu);
     return;
   }
-  blinkingPrompt(scene, width / 2, 410, isTouchDevice() ? 'TAP TO START' : `CLICK OR PRESS ${keyLabel('action', true)}`);
+  const prompt = startPrompt();
+  blinkingPrompt(scene, width / 2, 410, prompt);
+  announce(prompt);
   onStart(scene, () => fadeToScene(scene, startScene, opts.startData ?? {}));
 }
 
-/**
- * Records a finished run: counts the play, keeps the score if it is a new best or makes the game's
- * top scores (`rank` is its place there, or 0), and returns the trophies earned during the run.
- * Leave `score` out for matches that have none (two-player versus); the play still counts but
- * cannot be a record.
- */
-export function finishRun(gameId: string, score?: number): { isRecord: boolean; rank: number; earned: Trophy[] } {
-  // A run slowed by the speed assist sets no record and counts for nothing (see runAssisted in frame.ts).
-  if (runAssisted()) {
-    clearRecentUnlocks();
-    return { isRecord: false, rank: 0, earned: [] };
-  }
-  const { isRecord, rank } = recordRun(gameId, score);
-  // There is now progress worth keeping: ask the browser not to clear it (once per device).
-  requestPersistence();
-  return { isRecord: isRecord && score !== undefined, rank: score === undefined ? 0 : rank, earned: drainRecentUnlocks() };
-}
-
-/** What the game-over screen says in place of a run's own detail line when the speed assist was on. */
-export const ASSIST_LINE = 'ASSIST RUN: NO RECORDS';
-
-/**
- * Records the run the game-over screen is about to show, and returns what to say about it. A daily
- * run (one that carries its day) is recorded as that day's result here as well, for every game, and
- * its daily line takes the place of the game's own detail line. A replay of an earlier day
- * (`dailyPast`) is a normal run as far as the records go: it leaves the daily results alone.
- */
-export function recordGameOver(data: GameOverData): { isRecord: boolean; rank: number; earned: Trophy[]; detail?: string } {
-  // The assist mark is read when the run ends (endRun); by now the game-over screen has reset it.
-  if (data.assisted) {
-    clearRecentUnlocks();
-    return { isRecord: false, rank: 0, earned: [], detail: ASSIST_LINE };
-  }
-  let detail = data.detail;
-  if (data.daily && data.dailyPast) detail = pastDailyLine(data.daily);
-  else if (data.daily) {
-    // The day's result comes before the run, so an arcade trophy for daily play is among the trophies this run earned.
-    const first = !playedDaily(data.gameId, data.daily);
-    detail = dailyResult(data.gameId, data.score, data.daily);
-    recordDailyPlay(data.daily, first);
-  }
-  return { ...finishRun(data.gameId, data.score), detail };
-}
+export { ASSIST_LINE, finishRun, recordGameOver };
 
 const restartData = new WeakMap<Phaser.Scene, object>();
 
@@ -211,17 +182,24 @@ export const TURN_COLORS = [NEON.yellow, NEON.cyan, NEON.pink] as const;
 function endTurn(scene: Phaser.Scene, turn: Turn, run: GameOverData): void {
   if (turn.toBeat !== undefined) {
     const { winner, title, tally } = turnsResult(turn.toBeat, run.score);
+    // The match is recorded here, like a versus match. Only its two runs were turn runs, and so is a rematch.
+    setTurnRun(false);
     showMatchResult(scene, new ArcadeControls(scene), { gameId: run.gameId, title, color: TURN_COLORS[winner], tally, rematchData: TURNS_START });
+    setTurnRun(true);
     return;
   }
   const { width, height } = scene.scale.gameSize;
   scene.add.rectangle(0, 0, width, height, NEON.bg, 0.8).setOrigin(0).setDepth(40);
   neonText(scene, width / 2, 200, `PLAYER 1  ${run.score.toLocaleString()}`, 28, TURN_COLORS[1]).setDepth(41);
   neonText(scene, width / 2, 280, 'PLAYER 2 READY', 36, TURN_COLORS[2]).setDepth(41);
+  announce(`PLAYER 1, ${run.score.toLocaleString()}`);
+  announce('PLAYER 2 READY');
   const next = secondTurnData(run.restartData ?? {}, run.score);
   // Short delay so the input that ended the run doesn't start the next one before the device has changed hands.
   scene.time.delayedCall(700, () => {
-    blinkingPrompt(scene, width / 2, 400, isTouchDevice() ? 'TAP TO START' : `CLICK OR PRESS ${keyLabel('action', true)}`).setDepth(41);
+    const prompt = startPrompt();
+    blinkingPrompt(scene, width / 2, 400, prompt).setDepth(41);
+    announce(prompt);
     onStart(scene, () => fadeToScene(scene, scene.scene.key, next));
   });
 }
@@ -246,12 +224,14 @@ export interface MatchResultOptions {
   tally: string;
   /** Data the Game scene is restarted with for a rematch. */
   rematchData: object;
+  /** Pass false to leave out the winner's jingle, for a run that ended in a loss. */
+  jingle?: boolean;
 }
 
 /**
  * End screen for two-player matches, drawn over the finished game: who won, the tally, any trophies
  * earned, and Rematch / Menu / Arcade options that work with keyboard, gamepad and touch. Records the play.
- * A match of turns ends here too (endRun), which is why a turn run counts as a play and nothing more.
+ * A match of turns ends here too (endRun), and counts as one play like any other match.
  */
 export function showMatchResult(
   scene: Phaser.Scene,
@@ -264,14 +244,15 @@ export function showMatchResult(
   neonText(scene, width / 2, 200, opts.title, 36, opts.color).setDepth(41);
   neonText(scene, width / 2, 270, opts.tally, 28, NEON.white).setDepth(41);
   if (earned.length) neonText(scene, width / 2, 330, trophyLine(earned), 11, NEON.green).setDepth(41);
-  playNotes(scene, SUCCESS_NOTES, { stepMs: 110, duration: 0.18, type: 'triangle', volume: 0.09 });
+  for (const line of [opts.title, opts.tally, ...(earned.length ? [trophyLine(earned)] : [])]) announce(line);
+  if (opts.jingle !== false) playNotes(scene, SUCCESS_NOTES, { stepMs: 110, duration: 0.18, type: 'triangle', volume: 0.09 });
   // Short delay so the input that ended the match doesn't instantly pick an option.
   scene.time.delayedCall(700, () => {
     let chosen = false;
     const go = (key: string, data?: object) => {
       if (chosen) return;
       chosen = true;
-      fadeToScene(scene, key, data);
+      fadeToScene(scene, key, data, key === SCENE.game ? markRunStart : undefined);
     };
     new OptionMenu(scene, controls, {
       x: width / 2,
@@ -287,20 +268,9 @@ export function showMatchResult(
   });
 }
 
-export interface GameOverData {
-  gameId: string;
-  score: number;
-  /** Optional extra line, e.g. "REACHED LEVEL 4". */
-  detail?: string;
-  /**
-   * The UTC date of the daily challenge this run was, if it was one. The game-over screen records
-   * the score as that day's result and names the day in the shared result.
-   */
-  daily?: string;
-  /** True when `daily` is an earlier day replayed from a shared link, which is not recorded. */
-  dailyPast?: boolean;
-  /** True when any part of the run was slowed by the speed assist: it is shown but sets no record, daily result or trophy. */
-  assisted?: boolean;
+export interface GameOverData extends EndedRun {
+  /** Carry extra controllers into PLAY AGAIN without changing the next run's data. */
+  menuControls?: (scene: Phaser.Scene, gameId: string, controls: ArcadeControls) => void;
   restartScene?: string;
   restartData?: object;
 }
@@ -323,17 +293,33 @@ export class ArcadeGameOverScene extends Phaser.Scene {
     neonText(this, width / 2, 130, 'GAME OVER', 48, NEON.pink);
     neonText(this, width / 2, 220, data.score.toLocaleString(), 40, NEON.cyan);
     if (detail) neonText(this, width / 2, 270, detail, 14, NEON.white);
-
-    if (isRecord) {
-      const record = neonText(this, width / 2, 315, 'NEW HIGH SCORE!', 18, NEON.yellow);
-      this.tweens.add({ targets: record, scale: 1.15, duration: 400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    } else {
-      // Not a record, but a run that made the game's top scores still gets a mention.
-      const placed = rank > 1 ? `NO. ${rank} IN YOUR TOP ${TOP_SIZE}   ` : '';
-      neonText(this, width / 2, 315, `${placed}BEST ${getHighScore(data.gameId).toLocaleString()}`, 14, NEON.yellow);
+    for (const line of ['GAME OVER', `SCORE ${data.score.toLocaleString()}`, ...(detail ? [detail] : [])]) announce(line);
+    if (data.note) {
+      neonText(this, width / 2, 292, data.note, 11, NEON.white);
+      announce(data.note);
     }
 
-    if (earned.length) neonText(this, width / 2, 365, trophyLine(earned), 11, NEON.green);
+    const outcome = takeBeatResult(data.score);
+    if (outcome) {
+      neonText(this, width / 2, 315, isRecord ? `${outcome}   NEW HIGH SCORE!` : outcome, 16, NEON.yellow);
+      announce(outcome);
+      if (isRecord) announce('NEW HIGH SCORE');
+    } else if (isRecord) {
+      const record = neonText(this, width / 2, 315, 'NEW HIGH SCORE!', 18, NEON.yellow);
+      announce('NEW HIGH SCORE');
+      this.tweens.add({ targets: record, scale: 1.15, duration: 400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    } else if (!data.ownScore) {
+      // Not a record, but a run that made the game's top scores still gets a mention.
+      const placed = rank > 1 ? `NO. ${rank} IN YOUR TOP ${TOP_SIZE}   ` : '';
+      const best = data.assisted ? `ASSIST BEST ${(getAssistScores(data.gameId)[0]?.score ?? 0).toLocaleString()}` : `${placed}BEST ${getHighScore(data.gameId).toLocaleString()}`;
+      neonText(this, width / 2, 315, best, 14, NEON.yellow);
+      announce(best);
+    }
+
+    if (earned.length) {
+      neonText(this, width / 2, 365, trophyLine(earned), 11, NEON.green);
+      announce(trophyLine(earned));
+    }
 
     // Short delay so the input that ended the run doesn't instantly pick an option.
     this.time.delayedCall(600, () => {
@@ -350,35 +336,31 @@ export class ArcadeGameOverScene extends Phaser.Scene {
       const share = async () => {
         if (chosen || sharing) return;
         sharing = true;
-        // The page is titled "<game> · GH Arcade" (build/game-pages.ts).
-        const text = resultText({ title: document.title.split(' · ')[0], score: data.score, daily: sharedDaily });
-        // A daily result links to its day, so whoever opens it gets the same board even after midnight UTC.
-        const page = window.location.origin + window.location.pathname;
-        const url = sharedDaily ? page + modeQuery(DAILY_MODE_LABEL, sharedDaily) : page;
-        const outcome = await shareResult(text, url);
-        if (outcome === 'copied') showToast('Copied', 'Paste your result anywhere');
-        if (outcome !== 'failed' || chosen) {
-          sharing = false;
-          return;
-        }
-        // The browser refused (it does for a gamepad press): show the result to copy by hand. The
-        // options wait under the panel until B, Esc or CLOSE hands them back.
-        menu.setEnabled(false);
+        // The options wait under the panel until B, Esc or CLOSE hands them back.
         let leaving = false;
-        const panel = openSharePanel(text, url, () => {
-          sharing = false;
-          this.events.off(Phaser.Scenes.Events.SHUTDOWN, onShutdown);
-          if (!leaving) menu.setEnabled(true);
+        const panel = await shareRun({ score: data.score, daily: sharedDaily }, {
+          onPanel: () => {
+            if (!chosen) menu.setEnabled(false);
+            return !chosen;
+          },
+          onPanelClose: () => {
+            sharing = false;
+            this.events.off(Phaser.Scenes.Events.SHUTDOWN, onShutdown);
+            if (!leaving) menu.setEnabled(true);
+          },
         });
         // The panel is not part of the scene, so it has to be taken down with it.
         const onShutdown = () => {
           leaving = true;
-          panel.close();
+          panel?.close();
         };
-        this.events.once(Phaser.Scenes.Events.SHUTDOWN, onShutdown);
+        if (panel) this.events.once(Phaser.Scenes.Events.SHUTDOWN, onShutdown);
+        else sharing = false;
       };
       const shareable = canShare();
-      const menu = new OptionMenu(this, new ArcadeControls(this), {
+      const controls = new ArcadeControls(this);
+      data.menuControls?.(this, data.gameId, controls);
+      const menu = new OptionMenu(this, controls, {
         x: width / 2,
         y: 450,
         // Four options need to sit closer together to fit the screen.

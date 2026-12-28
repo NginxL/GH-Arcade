@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bestTimes, formatTime, parseBestTimes, withTime } from './best-times';
+import { bestRecords, bestTimes, formatTime, parseBestTimes, withTime } from './best-times';
 import { installMemoryStorage } from './test-utils';
 
 const IDS = ['easy', 'medium', 'hard'] as const;
@@ -105,5 +105,48 @@ describe('bestTimes', () => {
     a.save('easy', 10);
     expect(b.load()).toEqual({});
     expect(a.parse({ easy: 3.2, nope: 1 })).toEqual({ easy: 3 });
+  });
+});
+
+describe('bestRecords', () => {
+  it('keeps lower whole-second values and leaves missing entries omitted', () => {
+    const storage = installMemoryStorage({ 'gh-arcade:demo:best-times': '{"easy":42.9,"medium":-1,"expert":5}' });
+    const best = bestRecords('demo:best-times', IDS, 'lower');
+    expect(best.load()).toEqual({ easy: 42 });
+    expect(best.parse({ easy: 0, medium: Infinity, hard: NaN, expert: 1 })).toEqual({ easy: 0 });
+    expect(best.save('easy', 42.5)).toBe(false);
+    expect(best.save('easy', 50)).toBe(false);
+    expect(storage.data.get('gh-arcade:demo:best-times')).toBe('{"easy":42.9,"medium":-1,"expert":5}');
+    expect(best.save('hard', -3)).toBe(true);
+    expect(storage.data.get('gh-arcade:demo:best-times')).toBe('{"easy":42,"hard":0}');
+  });
+
+  it('keeps higher finite positive values and fills missing entries with zero', () => {
+    const storage = installMemoryStorage({ 'gh-arcade:demo:best-scores': '{"easy":12.5,"medium":"x","expert":9}' });
+    const best = bestRecords('demo:best-scores', IDS, 'higher');
+    expect(best.load()).toEqual({ easy: 12.5, medium: 0, hard: 0 });
+    expect(best.parse({ easy: 0, medium: -5, hard: Infinity, extra: 7 })).toEqual({ easy: 0, medium: 0, hard: 0 });
+    expect(best.save('medium', 0)).toBe(false);
+    expect(best.save('medium', -4)).toBe(false);
+    expect(best.save('easy', 12.5)).toBe(false);
+    expect(best.save('easy', 10)).toBe(false);
+    expect(storage.data.get('gh-arcade:demo:best-scores')).toBe('{"easy":12.5,"medium":"x","expert":9}');
+    expect(best.save('easy', 12.75)).toBe(true);
+    expect(storage.data.get('gh-arcade:demo:best-scores')).toBe('{"easy":12.75,"medium":0,"hard":0}');
+  });
+
+  it('reads malformed saves according to direction', () => {
+    installMemoryStorage({
+      'gh-arcade:demo:best-times': '[1,2',
+      'gh-arcade:demo:best-scores': '[1,2',
+    });
+    const times = bestRecords('demo:best-times', IDS, 'lower');
+    const scores = bestRecords('demo:best-scores', IDS, 'higher');
+    expect(times.load()).toEqual({});
+    expect(scores.load()).toEqual({ easy: 0, medium: 0, hard: 0 });
+    for (const bad of [null, undefined, 7, 'x', []]) {
+      expect(times.parse(bad)).toEqual({});
+      expect(scores.parse(bad)).toEqual({ easy: 0, medium: 0, hard: 0 });
+    }
   });
 });

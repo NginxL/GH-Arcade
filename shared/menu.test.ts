@@ -6,6 +6,8 @@ import { FakeEmitter, FakeGameObject } from './test-utils';
 
 vi.mock('phaser', async () => (await import('./test-utils')).phaserMock());
 vi.mock('./sfx', () => ({ tone: () => undefined }));
+const said = vi.hoisted(() => [] as string[]);
+vi.mock('./announce', () => ({ announce: (text: string) => said.push(text) }));
 // Options and the marker are drawn with neonText; a fake object stands in for each.
 vi.mock('./ui', async () => {
   const { FakeGameObject: Fake } = await import('./test-utils');
@@ -144,5 +146,19 @@ describe('OptionMenu', () => {
     events.emit('shutdown');
     frame('action');
     expect(chosen).toEqual([]);
+  });
+
+  it('tells a screen reader the option it is on, and a new value, but only while it is in use', () => {
+    said.length = 0;
+    const { menu, frame } = setup();
+    frame('right');
+    menu.setLabel(1, 'TWO  40%');
+    menu.setLabel(1, 'TWO  40%');
+    menu.setLabel(2, 'THREE  OFF');
+    expect(said).toEqual(['ONE, 1 of 3', 'TWO, 2 of 3', 'TWO  40%, 2 of 3']);
+    menu.setEnabled(false);
+    menu.setLabel(1, 'TWO');
+    setup({ enabled: false });
+    expect(said).toHaveLength(3);
   });
 });

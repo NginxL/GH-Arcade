@@ -5,6 +5,7 @@ import { type CustomPanel, openCustomPanel } from '../custom-panel';
 import { LEVELS } from '../levels';
 import { firstUnsolved, loadProgress, parCount, solvedCount, totalScore } from '../progress';
 import { ArcadeControls } from '../../../shared/controls';
+import { markRunStart } from '../../../shared/frame';
 import { SCENE } from '../../../shared/scenes';
 import { tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
@@ -49,7 +50,7 @@ export class SelectScene extends Phaser.Scene {
     super(SELECT_SCENE);
   }
 
-  init(data: { level?: number; custom?: boolean }): void {
+  init(data: { level?: number; custom?: boolean; daily?: boolean }): void {
     const progress = loadProgress();
     this.solved = LEVELS.map((l) => progress[l.name] !== undefined);
     this.selected = data.custom ? CUSTOM : typeof data.level === 'number' && LEVELS[data.level] ? data.level : firstUnsolved(progress);
@@ -58,7 +59,14 @@ export class SelectScene extends Phaser.Scene {
     this.panel = null;
   }
 
-  create(): void {
+  create(data: { daily?: boolean } = {}): void {
+    if (data.daily) {
+      // Phaser keeps a scene's data for a later start that passes none, so the choice is used once.
+      data.daily = false;
+      this.leaving = true;
+      this.scene.start(SCENE.game, { daily: true });
+      return;
+    }
     fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT);
     const progress = loadProgress();
@@ -183,7 +191,7 @@ export class SelectScene extends Phaser.Scene {
     this.selected = i;
     this.paint();
     tone({ freq: 880, toFreq: 1320, duration: 0.08, type: 'triangle', volume: 0.05 });
-    fadeToScene(this, SCENE.game, { level: i });
+    fadeToScene(this, SCENE.game, { level: i }, markRunStart);
   }
 
   /**
@@ -203,7 +211,7 @@ export class SelectScene extends Phaser.Scene {
         saveCustom(read.rows);
         this.leaving = true;
         tone({ freq: 880, toFreq: 1320, duration: 0.08, type: 'triangle', volume: 0.05 });
-        fadeToScene(this, SCENE.game, { custom: read.rows, more: read.more });
+        fadeToScene(this, SCENE.game, { custom: read.rows, more: read.more }, markRunStart);
         return null;
       },
       onClose: () => {

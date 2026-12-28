@@ -40,6 +40,8 @@ import type { Dice } from '../../shared/rng';
 export interface Shot {
   x: number;
   y: number;
+  /** Its height before its last move; where it is now for a shot that has not moved yet. */
+  fromY?: number;
 }
 
 /** A box by its middle and half sizes: an alien as the rules see it. */
@@ -66,6 +68,8 @@ export interface Shield {
 export interface Mothership {
   x: number;
   vx: number;
+  /** What it pays when shot. */
+  points: number;
 }
 
 /** Where the formation is: its offset from the start spot and the way it is marching (1 right, -1 left). */
@@ -101,6 +105,7 @@ export function playerShot(x: number): Shot {
 
 /** Moves a player shot up for one frame. Returns false once it has left the top of the field. */
 export function movePlayerShot(s: Shot, dt: number): boolean {
+  s.fromY = s.y;
   s.y -= PLAYER_BULLET_SPEED * dt;
   return s.y >= PLAYER_SHOT_TOP;
 }
@@ -115,9 +120,15 @@ export function shotHitsMothership(s: Shot, motherX: number): boolean {
   return Math.abs(motherX - s.x) < 26 && Math.abs(MOTHERSHIP_Y - s.y) < 12;
 }
 
-/** A player shot meeting an enemy shot: they cancel each other out. */
+/**
+ * A player shot meeting an enemy shot: they cancel each other out. The two close on each other by
+ * up to 45 px in a slow frame, so this looks at both whole moves: they met if the player's shot was
+ * not yet past the other before them, and is level with it or past it now.
+ */
 export function shotsClash(s: Shot, enemy: Shot): boolean {
-  return Math.abs(enemy.x - s.x) < 6 && Math.abs(enemy.y - s.y) < 12;
+  const before = (s.fromY ?? s.y) - (enemy.fromY ?? enemy.y);
+  const now = s.y - enemy.y;
+  return Math.abs(enemy.x - s.x) < 6 && before > -12 && now < 12;
 }
 
 // ---------------------------------------------------------------- formation
@@ -142,6 +153,14 @@ export function stepInterval(aliensLeft: number, wave: number): number {
 }
 
 /**
+ * What is left on the march's timer after a step. The time beyond the interval carries over, so the
+ * march is as fast on every screen; whole steps a long frame missed are dropped instead of made up.
+ */
+export function stepRemainder(timer: number, interval: number): number {
+  return timer % interval;
+}
+
+/**
  * One step of the march (changing `f` in place). `minX` and `maxX` are the outer edges of the
  * aliens still alive. A step that would cross a side wall drops the formation and turns it round
  * instead. Returns true when it dropped.
@@ -154,6 +173,12 @@ export function stepFormation(f: Formation, minX: number, maxX: number): boolean
   }
   f.fx += STEP_X * f.dir;
   return false;
+}
+
+/** Whom the aliens aim at: any one of the cannons still in play (`roll` is from 0 up to 1). */
+export function aimTarget<T extends { active: boolean }>(ships: T[], roll: number): T | undefined {
+  const active = ships.filter((s) => s.active);
+  return active[Math.floor(roll * active.length)];
 }
 
 /** The invasion lands once the bottom edge of the lowest alien reaches the cannons' line. */
@@ -228,10 +253,14 @@ export function mothershipWait(dice: Dice): number {
   return dice.between(...MOTHERSHIP_MS);
 }
 
-/** A new mothership, entering from a rolled side and flying toward the other. */
+/**
+ * A new mothership, entering from a rolled side and flying toward the other, with a mystery prize
+ * from the table. The prize is rolled now and not when it is shot, so whether a player hits this one
+ * leaves the later visits of a Daily unchanged.
+ */
 export function spawnMothership(dice: Dice): Mothership {
   const fromLeft = dice.chance(0.5);
-  return { x: fromLeft ? -30 : WIDTH + 30, vx: (fromLeft ? 1 : -1) * MOTHERSHIP_SPEED };
+  return { x: fromLeft ? -30 : WIDTH + 30, vx: (fromLeft ? 1 : -1) * MOTHERSHIP_SPEED, points: dice.pick(MOTHERSHIP_POINTS) };
 }
 
 /** Moves the mothership for one frame. Returns true once it has crossed the field and left. */
@@ -240,9 +269,9 @@ export function moveMothership(m: Mothership, dt: number): boolean {
   return m.x < -40 || m.x > WIDTH + 40;
 }
 
-/** What a mothership is worth: a mystery prize from the table. */
-export function mothershipPoints(dice: Dice): number {
-  return dice.pick(MOTHERSHIP_POINTS);
+/** Milliseconds until the mothership has crossed the field; 0 once it has. The wait for the next one starts then, even if this one is shot. */
+export function mothershipCrossing(m: Mothership): number {
+  return Math.max(0, ((m.vx > 0 ? WIDTH + 40 - m.x : m.x + 40) / Math.abs(m.vx)) * 1000);
 }
 
 // ---------------------------------------------------------------- shields

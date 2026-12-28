@@ -7,7 +7,7 @@ export const TOOLBAR_REACH = 200;
 export const TOOLBAR_BOTTOM = 48;
 
 /**
- * Height to keep free above the game so the page buttons never cover it. The canvas is centred and
+ * Height to keep free above the game so the page buttons never cover it. The canvas is centered and
  * scaled to fit the window. In a wide window the buttons sit on the empty margin beside it, and in a
  * tall one on the margin above it; in between they would cover the game's top corners, where most
  * games draw their HUD, so the canvas gives up a strip at the top instead.

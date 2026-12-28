@@ -28,7 +28,7 @@
     <main>
       <div class="toolbar">
         <h2 class="section-title">Cabinets <span id="game-count" class="count"></span></h2>
-        <div id="filters" class="filters" role="group" aria-label="Filter by tag"></div>
+        <div id="filters" class="filters" role="group" aria-label="Filter the games"></div>
         <label class="search">
           <span class="visually-hidden">Search games</span>
           <input id="search" type="search" placeholder="Search" autocomplete="off" spellcheck="false" enterkeyhint="search" />
@@ -44,22 +44,29 @@
         </label>
       </div>
       <p id="next-daily" class="next-daily" hidden></p>
+      <p id="try-next" class="next-daily" hidden><span></span> <button id="surprise" class="text-button" type="button">Surprise me</button></p>
       <ul id="game-grid" class="grid"></ul>
-      <p id="no-match" class="no-match" role="status" hidden>No games match. Press Esc to clear the search.</p>
+      <p id="no-match" class="no-match" role="status" hidden>No games match. Clear the search, or choose All to drop the filters.</p>
     </main>
 
     <footer class="footer">
-      <p class="nav-tip">Tip: browse with the arrow keys or a gamepad, and press Enter or A to play.</p>
-      <a href="https://github.com/TMHSDigital/GH-Arcade">Source on GitHub</a>
+      <p class="nav-tip">Tip: browse with the arrow keys or a gamepad, and press Enter or A to play. LB and RB go to the filters.</p>
+      <a href="https://github.com/TMHSDigital/GH-Arcade">Source on GitHub</a> · <a href="./licenses.txt">Licenses</a>
     </footer>
 
     <dialog id="trophies" class="panel wide" aria-labelledby="trophies-title">
       <div class="panel-inner">
-        <div class="panel-head">
-          <h2 id="trophies-title">Trophies</h2>
-          <button id="close-trophies" class="close" type="button" aria-label="Close trophies">Close</button>
+        <div class="trophy-nav">
+          <div class="panel-head">
+            <h2 id="trophies-title">Trophies</h2>
+            <button id="close-trophies" class="close" type="button" aria-label="Close trophies">Close</button>
+          </div>
+          <p id="trophy-summary" class="hint"></p>
+          <label class="row trophy-jump">
+            <span>Jump to</span>
+            <select id="trophy-game"></select>
+          </label>
         </div>
-        <p id="trophy-summary" class="hint"></p>
         <div id="trophy-list"></div>
         <div class="panel-foot">
           <p class="hint">Trophies and stats are saved on this device. Settings has a backup option.</p>
@@ -97,7 +104,7 @@
           </label>
           <div id="swatches" class="swatches" aria-hidden="true"></div>
           <label class="row">
-            <span>Game speed <small>Slows every game for more time to react. A slowed run is an assist run: it sets no best score, daily result or trophy.</small></span>
+            <span>Game speed <small>Slows every game for more time to react. A slowed run is an assist run: it counts as a play and has its own top scores, but sets no best score, daily result or trophy.</small></span>
             <select id="game-speed">
               <option value="100">Full speed</option>
               <option value="85">85%</option>
@@ -125,7 +132,7 @@
 
         <section>
           <h3>Keyboard controls</h3>
-          <p class="hint">Click Change, then press a new key (Esc cancels). Game-specific keys stay the same.</p>
+          <p class="hint">Click Change, then press a new key (Esc cancels). Keys that only one game has are under Game controls.</p>
           <table class="bindings">
             <tbody id="bindings"></tbody>
           </table>
@@ -150,7 +157,7 @@
 
         <section>
           <h3>Gamepad controls</h3>
-          <p class="hint">Click Change, then press a button on the gamepad (Esc cancels). The left stick always moves, and game-specific buttons stay the same.</p>
+          <p class="hint">Click Change, then press a button on the gamepad (Esc cancels). The left stick always moves. Buttons that only one game has are under Game controls.</p>
           <table class="bindings">
             <tbody id="pad-bindings"></tbody>
           </table>
@@ -162,22 +169,51 @@
           <button id="reset-pad-bindings" class="text-button" type="button">Reset gamepad</button>
         </section>
 
+        <section>
+          <h3>Game controls</h3>
+          <p class="hint">What only one game has, such as Neon Stack's rotate and hold. A key or button you choose takes the place of the ones listed (Esc cancels).</p>
+          <label class="row">
+            <span>Game</span>
+            <select id="own-game"></select>
+          </label>
+          <table class="bindings seat-bindings">
+            <caption>Keyboard</caption>
+            <tbody id="own-keys"></tbody>
+          </table>
+          <table class="bindings seat-bindings">
+            <caption>Gamepad</caption>
+            <tbody id="own-buttons"></tbody>
+          </table>
+          <p id="own-note" class="hint" role="status" hidden></p>
+          <button id="reset-own" class="text-button" type="button">Reset this game</button>
+        </section>
+
         <section id="your-data">
           <h3>Your data</h3>
-          <p class="hint">Trophies, stats, best scores and settings are saved in this browser only. Download a backup to keep them safe or to move them to another device. Restoring replaces what is here; merging keeps the best of both.</p>
+          <p class="hint">Trophies, stats, best scores and settings are saved in this browser only. Download or copy a backup to keep them safe or to move them to another device. Restoring replaces what is here; merging keeps the best of both.</p>
           <p id="data-protection" class="hint" hidden></p>
           <div class="data-actions">
             <button id="export-data" class="text-button" type="button">Download backup</button>
+            <button id="copy-data" class="text-button" type="button">Copy backup</button>
             <button id="import-data" class="text-button" type="button">Restore from backup</button>
             <button id="merge-data" class="text-button" type="button">Merge a backup</button>
+            <button id="paste-data" class="text-button" type="button">Paste backup</button>
             <button id="reset-scores" class="text-button" type="button">Reset best scores</button>
+          </div>
+          <div id="backup-box" class="backup-box" hidden>
+            <textarea id="backup-text" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Backup JSON"></textarea>
+            <div class="data-actions">
+              <button id="backup-replace" class="text-button" type="button">Replace</button>
+              <button id="backup-merge" class="text-button" type="button">Merge</button>
+              <button id="backup-close" class="text-button" type="button">Close</button>
+            </div>
           </div>
           <input id="import-file" type="file" accept="application/json,.json" hidden />
           <p id="data-note" class="hint" role="status" hidden></p>
         </section>
 
         <div class="panel-foot">
-          <p class="hint">Changes save automatically. Volume, sound, motion, colors and game speed can also be changed from a game's pause menu.</p>
+          <p class="hint">Changes save automatically. Volume, sound, motion, colors and game speed can also be changed from most games' pause menus.</p>
           <button id="reset-all" class="text-button" type="button">Reset all settings</button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clockMs, frameMs, frameSeconds, gameSpeed, markRunStart, MAX_CLOCK_MS, MAX_FRAME_MS, runAssisted, setGameSpeed, simDelta } from './frame';
+import { clockMs, frameMs, frameSeconds, gameSpeed, markRunStart, MAX_CLOCK_MS, MAX_FRAME_MS, notePlayedFrame, runAssisted, setGameSpeed, simDelta } from './frame';
 
 describe('frameSeconds', () => {
   it('turns a normal frame into seconds', () => {
@@ -62,9 +62,12 @@ describe('game speed assist', () => {
     expect(clockMs(simDelta(60_000))).toBe(MAX_CLOCK_MS);
   });
 
-  it('marks a run that starts slowed', () => {
+  it('marks a run only when its first slowed frame is played', () => {
     setGameSpeed(0.85);
     markRunStart();
+    notePlayedFrame(0);
+    expect(runAssisted()).toBe(false);
+    notePlayedFrame(16);
     expect(runAssisted()).toBe(true);
   });
 
@@ -72,6 +75,7 @@ describe('game speed assist', () => {
     markRunStart();
     expect(runAssisted()).toBe(false);
     setGameSpeed(0.7);
+    notePlayedFrame(16);
     expect(runAssisted()).toBe(true);
     setGameSpeed(1);
     expect(runAssisted()).toBe(true);
@@ -79,6 +83,7 @@ describe('game speed assist', () => {
 
   it('clears the mark for the next run once the game is back at full speed', () => {
     setGameSpeed(0.7);
+    notePlayedFrame(16);
     setGameSpeed(1);
     markRunStart();
     expect(runAssisted()).toBe(false);

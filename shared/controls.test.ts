@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type Phaser from 'phaser';
 import type { Binding } from './controls';
+import { STICK_PRESS } from './gamepad';
 import type { Settings } from './settings';
 import { fakeInputScene, fakePad, installMemoryStorage, installWindow } from './test-utils';
 
@@ -156,6 +157,36 @@ describe('gamepad buttons', () => {
     expect(one.controls.usingGamepad).toBe(true);
   });
 
+  it('keeps each seat on its own pad when the other one drops out', async () => {
+    const { controls: one, scene, pads, frame } = await setup({}, { player: 1 });
+    const { ArcadeControls } = await import('./controls');
+    const two = new ArcadeControls<string>(scene as unknown as Phaser.Scene, undefined, { player: 2 });
+    const seats = () => [one.pad?.index, two.pad?.index];
+    const first = fakePad(0);
+    pads.push(first, fakePad(1));
+    frame();
+    expect(seats()).toEqual([0, 1]);
+    first.connected = false;
+    frame();
+    expect(seats()).toEqual([undefined, 1]);
+    // A replacement goes to the seat without a pad, whatever number the browser gives it.
+    pads.push(fakePad(2));
+    frame();
+    expect(seats()).toEqual([2, 1]);
+  });
+
+  it('gives the seats their pads in order again in the next scene', async () => {
+    const { controls, scene, pads, events, frame } = await setup({}, { player: 1 });
+    const { ArcadeControls } = await import('./controls');
+    pads.push(fakePad(0), fakePad(1));
+    frame();
+    expect(controls.pad?.index).toBe(0);
+    events.emit('shutdown');
+    pads.shift();
+    const next = new ArcadeControls<string>(scene as unknown as Phaser.Scene, undefined, { player: 1 });
+    expect(next.pad?.index).toBe(1);
+  });
+
   it('looks its pad up once a frame, so one plugged in mid-frame counts from the next', async () => {
     const { controls, pads, frame } = await setup();
     frame();
@@ -181,6 +212,15 @@ describe('gamepad buttons', () => {
     off.pads.push({ ...fakePad(0), pad: { vibrationActuator: { playEffect: playOff } } });
     off.controls.rumble(0.5, 100);
     expect(playOff).not.toHaveBeenCalled();
+  });
+
+  it('passes rumbles on to what stands in for a gamepad, with the same setting', async () => {
+    for (const rumble of [true, false]) {
+      const { controls } = await setup({ rumble });
+      controls.onRumble = vi.fn();
+      controls.rumble(0.5, 100);
+      expect(controls.onRumble).toHaveBeenCalledTimes(rumble ? 1 : 0);
+    }
   });
 });
 
@@ -244,6 +284,32 @@ describe('axes', () => {
     expect(controls.axisX).toBe(-0.9);
     controls.setStick(() => ({ x: 0.3, y: 0 }));
     expect(controls.axisX).toBe(0.4);
+  });
+
+  it.each([
+    ['left', 'x', -1],
+    ['right', 'x', 1],
+    ['up', 'y', -1],
+    ['down', 'y', 1],
+  ] as const)('presses %s when a gamepad or an on-screen stick is pushed past STICK_PRESS that way', async (name, axis, sign) => {
+    for (const source of ['gamepad', 'screen'] as const) {
+      const { controls, pads, frame } = await setup();
+      const stick = { x: 0, y: 0 };
+      if (source === 'screen') controls.setStick(() => stick);
+      else pads.push({ ...fakePad(0), leftStick: stick });
+      const pressedNow = () => ['left', 'right', 'up', 'down'].filter((dir) => controls.justPressed(dir));
+      const downNow = () => ['left', 'right', 'up', 'down'].filter((dir) => controls.isDown(dir));
+      frame();
+      stick[axis] = sign * (STICK_PRESS - 0.05);
+      frame();
+      expect([pressedNow(), downNow()], source).toEqual([[], []]);
+      stick[axis] = sign * (STICK_PRESS + 0.05);
+      frame();
+      expect([pressedNow(), downNow()], source).toEqual([[name], [name]]);
+      frame();
+      expect([pressedNow(), downNow()], source).toEqual([[], [name]]);
+      expect(axis === 'x' ? controls.axisX : controls.axisY, source).toBeCloseTo(sign * (STICK_PRESS + 0.05));
+    }
   });
 
   it('treats a stick pushed far enough as a direction press, and virtual buttons as held', async () => {

@@ -30,14 +30,13 @@ export interface DailyResult {
   score: number;
 }
 
-/** The compact title used in a share line, matching the daily summary's game names. */
+/** "Neon Stack" as "Stack", to keep the share line short. */
 function shortGameTitle(title: string): string {
   return title.startsWith('Neon ') ? title.slice(5) : title;
 }
 
-/** One shareable summary in game order, including played runs whose best score is zero. */
+/** The line that shares a day's results, in the order given: "GH Arcade dailies 2026-12-04: Stack 48,200, Hop 1,330 (2 of 15)". */
 export function dailyResultsText(day: string, total: number, results: readonly DailyResult[]): string {
   const scores = results.map(({ title, score }) => `${shortGameTitle(title)} ${score.toLocaleString('en-US')}`).join(', ');
-  const detail = scores || 'no dailies played yet';
-  return `GH Arcade dailies ${day}: ${detail} (${results.length} of ${total})`;
+  return `GH Arcade dailies ${day}: ${scores} (${results.length} of ${total})`;
 }

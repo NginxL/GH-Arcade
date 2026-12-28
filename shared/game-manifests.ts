@@ -16,6 +16,11 @@ export interface GameManifest {
   BEST_KEYS?: readonly string[];
   /** Storage keys the game saves for itself, and how two copies combine when backups merge. */
   SAVE_KEYS?: Readonly<Record<string, SaveKeyMerge>>;
+  /**
+   * Storage key of the unfinished board the game offers on CONTINUE, so its hub card can say one is
+   * waiting. What is saved there has a `day`: 0, or for a daily its date as a number (dayNumber in shared/rng.ts).
+   */
+  UNFINISHED_KEY?: string;
   /** The game's own wording of its arcade best for the hub card; null hides it. */
   bestLabel?: (highScore: number) => string | null;
 }
@@ -55,6 +60,7 @@ const EXPORTS: Record<Exclude<keyof GameManifest, 'slug'>, { check: (value: unkn
     check: (value) => isObject(value) && Object.values(value).every((merge) => merge === 'lower' || merge === 'higher' || merge === 'device'),
     expected: "storage keys mapped to 'lower', 'higher' or 'device'",
   },
+  UNFINISHED_KEY: { check: (value) => typeof value === 'string', expected: 'a storage key' },
   bestLabel: { check: (value) => typeof value === 'function', expected: 'a function' },
 };
 

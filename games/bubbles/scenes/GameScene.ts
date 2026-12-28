@@ -225,13 +225,15 @@ export class GameScene extends Phaser.Scene {
       this.pointerAiming = true;
       this.aimAtPointer(p);
     });
-    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+    const release = (p: Phaser.Input.Pointer) => {
       if (!this.pointerAiming) return;
       this.pointerAiming = false;
       if (this.pause.isPaused || this.over) return;
       this.aimAtPointer(p);
       this.fire();
-    });
+    };
+    this.input.on('pointerup', release);
+    this.input.on('pointerupoutside', release);
   }
 
   private aimAtPointer(p: Phaser.Input.Pointer): void {

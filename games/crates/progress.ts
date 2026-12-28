@@ -1,3 +1,4 @@
+import { countsAsRecord } from '../../shared/frame';
 import { BEST_KEY } from './config';
 import { LEVELS } from './levels';
 import { levelScore } from './rules';
@@ -28,11 +29,11 @@ export function loadProgress(): Progress {
 
 /**
  * Records a solve. Returns the updated progress and whether this solve set a new best (a first
- * solve counts). Never changes `progress` itself.
+ * solve counts). A run that may set no record leaves it as it is. Never changes `progress` itself.
  */
 export function recordSolve(progress: Progress, name: string, moves: number): { progress: Progress; improved: boolean } {
   const best = progress[name];
-  if (best !== undefined && best <= moves) return { progress, improved: false };
+  if (!countsAsRecord() || (best !== undefined && best <= moves)) return { progress, improved: false };
   return { progress: { ...progress, [name]: moves }, improved: true };
 }
 

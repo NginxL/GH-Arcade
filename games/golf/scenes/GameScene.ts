@@ -27,6 +27,7 @@ import {
   roundScore,
   roundWinners,
   scorecardLines,
+  soloRound,
   summarize,
   teeOrder,
   toPar,
@@ -109,8 +110,8 @@ export class GameScene extends Phaser.Scene {
   private power = 0;
   private charging = false;
   private chargeTime = 0;
-  /** Where a pointer drag began, while one is under way. */
-  private dragFrom: Point | null = null;
+  /** The pointer aiming a shot, where its drag began and where it is now, while one is under way. */
+  private drag: { id: number; x: number; y: number; toX: number; toY: number } | null = null;
 
   private readonly trail = new Float32Array(TRAIL * 2);
   private trailLength = 0;
@@ -177,7 +178,15 @@ export class GameScene extends Phaser.Scene {
     this.add.text(METER.x, 46, 'POWER', HUD_LABEL_STYLE).setOrigin(0, 0.5).setDepth(10);
 
     this.controls = new ArcadeControls(this);
-    this.pause = new PauseController(this, this.controls, { canPause: () => this.state !== 'done' });
+    this.pause = new PauseController(this, this.controls, {
+      canPause: () => this.state !== 'done',
+      // The release of a charge is not seen while paused, so without this the shot would play itself on resume.
+      onChange: (paused) => {
+        if (!paused) return;
+        this.charging = false;
+        this.power = 0;
+      },
+    });
 
     this.input.on('pointerdown', this.onPointerDown, this);
     this.input.on('pointermove', this.onPointerMove, this);
@@ -214,7 +223,7 @@ export class GameScene extends Phaser.Scene {
     this.aimAngle = Math.atan2(this.hole.cup.y - this.hole.tee.y, this.hole.cup.x - this.hole.tee.x);
     this.power = 0;
     this.charging = false;
-    this.dragFrom = null;
+    this.drag = null;
     this.sink.t = 0;
     this.ballVisible = true;
     this.trailLength = 0;
@@ -241,23 +250,25 @@ export class GameScene extends Phaser.Scene {
       this.nextHole();
       return;
     }
-    if (this.state !== 'aim') return;
-    this.dragFrom = { x: p.x, y: p.y };
+    if (this.state !== 'aim' || (this.drag && p.id !== this.drag.id)) return;
+    this.drag = { id: p.id, x: p.x, y: p.y, toX: p.x, toY: p.y };
     this.charging = false;
     this.power = 0;
   }
 
   private onPointerMove(p: Phaser.Input.Pointer): void {
-    if (!this.dragFrom || this.pause.isPaused || this.state !== 'aim') return;
-    const shot = dragShot(p.x - this.dragFrom.x, p.y - this.dragFrom.y, DRAG_RANGE);
+    if (!this.drag || p.id !== this.drag.id || this.pause.isPaused || this.state !== 'aim') return;
+    this.drag.toX = p.x;
+    this.drag.toY = p.y;
+    const shot = dragShot(p.x - this.drag.x, p.y - this.drag.y, DRAG_RANGE);
     // A tiny drag has no meaningful direction yet, so the aim waits for a real pull.
     if (shot.power > 0.03) this.aimAngle = shot.angle;
     this.power = shot.power;
   }
 
-  private onPointerUp(): void {
-    if (!this.dragFrom) return;
-    this.dragFrom = null;
+  private onPointerUp(p: Phaser.Input.Pointer): void {
+    if (!this.drag || p.id !== this.drag.id) return;
+    this.drag = null;
     // Letting go of a drag that barely moved (or one the pause menu interrupted) cancels the shot.
     if (this.pause.isPaused || this.state !== 'aim' || this.power < 0.05) {
       this.power = 0;
@@ -268,7 +279,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Keyboard and gamepad aiming, and the held charge. */
   private handleKeys(dt: number): void {
-    if (this.state !== 'aim' || this.dragFrom) {
+    if (this.state !== 'aim' || this.drag) {
       this.charging = false;
       return;
     }
@@ -354,7 +365,7 @@ export class GameScene extends Phaser.Scene {
       this.state = 'roll';
       this.rollTime = 0;
       this.charging = false;
-      this.dragFrom = null;
+      this.drag = null;
       this.power = 0;
     } else if (this.rollTime > MAX_ROLL_SECONDS) {
       // Something kept the ball going for good: play the shot again from where it was taken.
@@ -434,7 +445,7 @@ export class GameScene extends Phaser.Scene {
     const notes = strokes === 1 ? [523, 659, 784, 1047, 1319] : diff < 0 ? [523, 659, 784, 1047] : [523, 659, 784];
     playNotes(this, notes, { stepMs: 90, delayMs: 200, duration: 0.12, type: 'triangle', volume: 0.08 });
     floatText(this, cx, cy - 28, name, color, 14);
-    if (strokes === 1 && this.players === 1) unlock('golf.ace');
+    if (strokes === 1 && soloRound(this.players)) unlock('golf.ace');
     this.finishHole(strokes, name);
   }
 
@@ -445,7 +456,7 @@ export class GameScene extends Phaser.Scene {
   private finishHole(strokes: number, name: string): void {
     this.card.push(strokes);
     this.strokes = strokes;
-    if (this.players === 1) {
+    if (soloRound(this.players)) {
       const summary = summarize(this.card, PARS);
       reach('golf.birdies', summary.birdies);
       if (this.card.length === HOLES.length) {
@@ -507,7 +518,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.state = 'done';
-    if (this.players > 1) {
+    if (!soloRound(this.players)) {
       // A shared round has no arcade score: it counts as a play and leaves the solo best round alone.
       const winners = roundWinners(this.cards);
       showMatchResult(this, this.controls, {
@@ -650,10 +661,9 @@ export class GameScene extends Phaser.Scene {
       for (let d = 16; d < lineLength; d += 12) {
         this.disc(bx + cos * d, by + sin * d, 2.5, NEON.yellow, 0.9 - (d / lineLength) * 0.6);
       }
-      if (this.dragFrom) {
+      if (this.drag) {
         // Where the pull started, so a touch player sees how far back they have dragged.
-        const p = this.input.activePointer;
-        g.lineStyle(1, NEON.white, 0.25).lineBetween(this.dragFrom.x, this.dragFrom.y, p.x, p.y);
+        g.lineStyle(1, NEON.white, 0.25).lineBetween(this.drag.x, this.drag.y, this.drag.toX, this.drag.toY);
       }
     }
 

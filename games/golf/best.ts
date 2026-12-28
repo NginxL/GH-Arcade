@@ -1,3 +1,4 @@
+import { countsAsRecord } from '../../shared/frame';
 import { HOLES } from './holes';
 import { toPar, totalFromScore } from './scoring';
 import { isRecord, loadJSON, savedNumber, saveJSON } from '../../shared/storage';
@@ -53,6 +54,7 @@ export function loadBestRounds(): BestRounds {
 
 /** Saves a finished round of today's course. `highScore` is the arcade best from before this round. */
 export function recordRound(strokes: number, highScore: number): void {
+  if (!countsAsRecord()) return;
   saveJSON(BEST_ROUNDS_KEY, withRound(loadBestRounds(), HOLES.length, strokes, highScore));
 }
 

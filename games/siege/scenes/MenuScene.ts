@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { GAME_ID, HEIGHT, WIDTH } from '../config';
 import { makeSprites, ROW_KINDS } from '../sprites';
+import { phoneLobby } from '../../../shared/phone-menu';
 import { DAILY_MODE_LABEL } from '../../../shared/rng';
 import { buildMenu, SCENE } from '../../../shared/scenes';
-import { helpKeys } from '../../../shared/settings';
+import { helpKeys, seatHelpKeys } from '../../../shared/settings';
 import { NEON, reducedMotion } from '../../../shared/ui';
 
 export class MenuScene extends Phaser.Scene {
@@ -39,7 +40,8 @@ export class MenuScene extends Phaser.Scene {
       gameId: GAME_ID,
       title: ['STAR', 'SIEGE'],
       colors: [NEON.yellow, NEON.green],
-      help: `Move: ${helpKeys(['left', 'right'], '← →')} / stick / drag    Fire: ${helpKeys('action', 'Space')} / A / hold a finger down\nCo-op: P1 A D + Space or pad 1, P2 arrows + Enter or pad 2    Pause: ${helpKeys('pause', 'P')} / Start`,
+      help: `Move: ${helpKeys(['left', 'right'], '← →')} / stick / drag    Fire: ${helpKeys('action', 'Space')} / A / hold a finger down\nCo-op: P1 ${seatHelpKeys(1, ['left', 'right'], 'A D')} + ${seatHelpKeys(1, 'action', 'Space')} or pad 1, P2 ${seatHelpKeys(2, ['left', 'right'], 'arrows')} + ${seatHelpKeys(2, 'action', 'Enter')} or pad 2, or drag on your half    Pause: ${helpKeys('pause', 'P')} / Start`,
+      lobby: phoneLobby,
       modes: [
         { label: '1 PLAYER', data: { players: 1 } },
         { label: DAILY_MODE_LABEL, data: { players: 1, daily: true } },

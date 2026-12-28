@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOARD } from './config';
+import { CUSTOM_MAX_HEIGHT, CUSTOM_MAX_WIDTH } from './custom';
 import { LEVELS } from './levels';
 import { liveCells, parseLevel, Puzzle, tryMove } from './rules';
 import { beginSearch, hintFrom, hintFromPath, search, solve } from './solver';
@@ -111,6 +112,32 @@ describe('solver', () => {
     expect(found).toEqual(search(level));
     // Asking again after the answer gives the answer again.
     expect(run.run()).toBe(found);
+  });
+
+  it('stops at the node cap on a large level while still solving a small one', () => {
+    const rows = Array.from({ length: CUSTOM_MAX_HEIGHT }, (_, y) =>
+      y === 0 || y === CUSTOM_MAX_HEIGHT - 1 ? '#'.repeat(CUSTOM_MAX_WIDTH) : `#${' '.repeat(CUSTOM_MAX_WIDTH - 2)}#`,
+    );
+    const put = (y: number, xs: number[], ch: string) => {
+      const cells = rows[y].split('');
+      for (const x of xs) cells[x] = ch;
+      rows[y] = cells.join('');
+    };
+    const xs = [3, 7, 11, 15, 19, 23];
+    put(2, xs, '$');
+    put(5, xs, '$');
+    put(7, [15], '@');
+    put(14, xs, '.');
+    put(15, xs, '.');
+    const large = parseLevel(rows);
+    let steps = 0;
+    const run = beginSearch(large, large.start, 10_000, 50);
+    expect(run.run(() => ++steps >= 10)).toEqual({ status: 'limit' });
+    const small = parseLevel(LEVELS[0].map);
+    expect(search(small, small.start, 100, 50)).toEqual({
+      status: 'solved',
+      solution: { moves: LEVELS[0].par, pushes: 2, path: ['right', 'right', 'right'] },
+    });
   });
 });
 

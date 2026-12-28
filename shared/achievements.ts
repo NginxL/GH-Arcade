@@ -66,6 +66,8 @@ export interface GameStats {
   scoredPlays: number;
   best: number;
   totalScore: number;
+  /** The plays among `plays` that were slowed by the speed assist; missing for none. They do not count toward playing every game. */
+  assistedPlays?: number;
   /** When the last run finished (ms since epoch); missing for games not played since this was added. */
   lastPlayed?: number;
 }
@@ -79,6 +81,8 @@ interface Save {
   games: Record<string, GameStats>;
   /** Each game's highest scores, best first, at most TOP_SIZE of them. */
   top: Record<string, TopScore[]>;
+  /** The same for runs slowed by the speed assist, which stay out of `top` and every best. */
+  assist: Record<string, TopScore[]>;
 }
 
 const KEY = 'trophies';
@@ -123,18 +127,18 @@ function read(): Save {
         // A save from before scored plays were counted apart: every play is taken to have had a score.
         const scoredPlays = stats.scoredPlays === undefined ? savedNumber(stats.plays) : savedNumber(stats.scoredPlays);
         games[slug] = { plays: savedNumber(stats.plays), scoredPlays, best: savedNumber(stats.best), totalScore: savedNumber(stats.totalScore) };
+        if (savedNumber(stats.assistedPlays)) games[slug].assistedPlays = savedNumber(stats.assistedPlays);
         if (savedNumber(stats.lastPlayed)) games[slug].lastPlayed = savedNumber(stats.lastPlayed);
       }
     }
   }
-  const top: Record<string, TopScore[]> = {};
-  if (isRecord(data.top)) {
-    for (const [slug, list] of Object.entries(data.top)) {
-      const entries = normaliseTop(list);
-      if (entries.length) top[slug] = entries;
-    }
-  }
-  const result = { unlocked: numberMap(data.unlocked), counters: numberMap(data.counters), games, top };
+  const tables = (raw: unknown): Record<string, TopScore[]> =>
+    Object.fromEntries(
+      Object.entries(isRecord(raw) ? raw : {})
+        .map(([slug, list]) => [slug, normaliseTop(list)] as const)
+        .filter(([, entries]) => entries.length),
+    );
+  const result = { unlocked: numberMap(data.unlocked), counters: numberMap(data.counters), games, top: tables(data.top), assist: tables(data.assist) };
   if (adoptLegacyBests(games)) saveJSON(KEY, { version: SAVE_VERSION, ...result });
   return result;
 }
@@ -186,7 +190,8 @@ export function unlockedAt(id: string): number | undefined {
  * not hold yet: each needs that many other trophies unlocked. Backup merges use it too.
  */
 export function collectorsEarned(unlocked: Readonly<Record<string, number>>): string[] {
-  const held = Object.keys(unlocked);
+  // A save can hold trophies this build does not have (a removed one, or a made-up id in a backup).
+  const held = TROPHIES.map((t) => t.id).filter((id) => id in unlocked);
   return TROPHIES.filter((t) => t.collects !== undefined && !(t.id in unlocked) && held.filter((k) => k !== t.id).length >= t.collects).map((t) => t.id);
 }
 
@@ -260,6 +265,35 @@ export function getTopScores(game: string): TopScore[] {
   return best > (list[0]?.score ?? 0) ? [{ score: best, at: 0 }, ...list].slice(0, TOP_SIZE) : list;
 }
 
+/** The games without a run at full speed yet, in the arcade's order. The trophy for playing every game waits for these. */
+export function unplayedGames(): string[] {
+  return GAME_SLUGS.filter((slug) => getStats(slug).plays <= (getStats(slug).assistedPlays ?? 0));
+}
+
+/** A game's highest scores in runs slowed by the speed assist, best first. */
+export function getAssistScores(game: string): TopScore[] {
+  return save.assist[game] ?? [];
+}
+
+/** `table` with a score added, and the place it took: 1 to TOP_SIZE, or 0 when it is not among the best. A tie goes below. */
+function placed(table: TopScore[], score: number): { table: TopScore[]; rank: number } {
+  const above = table.filter((e) => e.score >= score).length;
+  if (score <= 0 || above >= TOP_SIZE) return { table, rank: 0 };
+  return { table: [...table.slice(0, above), { score, at: Date.now() }, ...table.slice(above)].slice(0, TOP_SIZE), rank: above + 1 };
+}
+
+/**
+ * Records a finished run that was slowed by the speed assist. It counts as a play and has a score
+ * table of its own; bests, totals, averages, counters and trophies stay as they are.
+ */
+export function recordAssistedRun(game: string, score = 0): void {
+  const stats = getStats(game);
+  save.games[game] = { ...stats, plays: stats.plays + 1, assistedPlays: (stats.assistedPlays ?? 0) + 1, lastPlayed: Date.now() };
+  const { table, rank } = placed(getAssistScores(game), score);
+  if (rank) save.assist[game] = table;
+  persist();
+}
+
 /**
  * Records a finished game with its final score. Leave the score out for matches that have none
  * (two-player versus): the play counts, but not toward the game's average. `isRecord` says whether
@@ -271,15 +305,8 @@ export function recordRun(game: string, runScore?: number): { isRecord: boolean;
   const score = runScore ?? 0;
   const stats = save.games[game] ?? { plays: 0, scoredPlays: 0, best: 0, totalScore: 0 };
   const isRecord = score > stats.best;
-  let rank = 0;
-  if (score > 0) {
-    const table = getTopScores(game);
-    const above = table.filter((e) => e.score >= score).length;
-    if (above < TOP_SIZE) {
-      save.top[game] = [...table.slice(0, above), { score, at: Date.now() }, ...table.slice(above)].slice(0, TOP_SIZE);
-      rank = above + 1;
-    }
-  }
+  const { table, rank } = placed(getTopScores(game), score);
+  if (rank) save.top[game] = table;
   stats.plays++;
   if (runScore !== undefined) stats.scoredPlays++;
   stats.best = Math.max(stats.best, score);
@@ -292,7 +319,7 @@ export function recordRun(game: string, runScore?: number): { isRecord: boolean;
   persist();
   // A game can have stats without a play (a best score kept through a reset), so count plays, not entries.
   const everyGame: ArcadeTrophyId = 'arcade.all';
-  if (GAME_SLUGS.every((slug) => (save.games[slug]?.plays ?? 0) > 0)) unlock(everyGame);
+  if (!unplayedGames().length) unlock(everyGame);
   return { isRecord, rank };
 }
 
@@ -349,7 +376,7 @@ export function onUnlock(fn: (t: Trophy) => void): () => void {
 export function resetTrophies(): void {
   const games: Record<string, GameStats> = {};
   for (const [slug, stats] of Object.entries(save.games)) if (stats.best > 0) games[slug] = { plays: 0, scoredPlays: 0, best: stats.best, totalScore: 0 };
-  save = { unlocked: {}, counters: {}, games, top: save.top };
+  save = { unlocked: {}, counters: {}, games, top: save.top, assist: save.assist };
   recent = [];
   persist();
 }
@@ -358,6 +385,7 @@ export function resetTrophies(): void {
 export function resetBestScores(): void {
   for (const stats of Object.values(save.games)) stats.best = 0;
   save.top = {};
+  save.assist = {};
   persist();
   for (const key of GAME_BEST_KEYS) removeJSON(key);
 }

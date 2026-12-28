@@ -1,8 +1,9 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseArgs, scaffold, ScaffoldError } from './new-game.mjs';
+import { formatNextSteps, parseArgs, scaffold, ScaffoldError } from './new-game.mjs';
 
 const repoRoot = resolve(import.meta.dirname, '..');
 let root;
@@ -95,6 +96,41 @@ describe('scaffold', () => {
   it('stamps the day the game was added', () => {
     scaffold({ root, slug: 'space-dodge' });
     expect(readRegistry()[1].added).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('mentions the README layout tree in the post-scaffold checklist', () => {
+    const text = formatNextSteps('space-dodge');
+    expect(text).toContain('README.md');
+    expect(text).toContain('── space-dodge/');
+  });
+
+  it('passes games/registry.test.ts for a freshly scaffolded game', () => {
+    const copyRoot = mkdtempSync(join(tmpdir(), 'gh-arcade-registry-'));
+    try {
+      for (const dir of ['games', 'shared']) {
+        cpSync(join(repoRoot, dir), join(copyRoot, dir), { recursive: true });
+      }
+      for (const file of ['README.md', 'package.json', 'vitest.config.ts']) {
+        cpSync(join(repoRoot, file), join(copyRoot, file));
+      }
+      if (existsSync(join(repoRoot, 'tsconfig.json'))) {
+        cpSync(join(repoRoot, 'tsconfig.json'), join(copyRoot, 'tsconfig.json'));
+      }
+      const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+      symlinkSync(join(repoRoot, 'public'), join(copyRoot, 'public'), linkType);
+      symlinkSync(join(repoRoot, 'node_modules'), join(copyRoot, 'node_modules'), linkType);
+
+      scaffold({ root: copyRoot, slug: 'space-dodge', title: 'Space Dodge' });
+      scaffold({ root: copyRoot, slug: 'daily-dodge', title: 'Daily Dodge', daily: true, tags: ['arcade'] });
+
+      execFileSync(
+        process.execPath,
+        [join(repoRoot, 'node_modules', 'vitest', 'vitest.mjs'), 'run', 'games/registry.test.ts'],
+        { cwd: copyRoot, stdio: 'pipe' },
+      );
+    } finally {
+      rmSync(copyRoot, { recursive: true, force: true });
+    }
   });
 });
 

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { reveal, seededBoard } from '../../games/mines/board';
+import { DIFFICULTIES } from '../../games/mines/config';
+import { gameToSaved } from '../../games/mines/saved';
 import type { GameEntry } from '../../games/registry';
-import { cardBest, cardHref, isNew, lastPlayedSlug, matchesSearch, NEW_FOR_DAYS, sorted, type StatsFor, validSort, validTag } from './cards';
+import { GAME_MANIFESTS } from '../../shared/game-manifests';
+import { createRng } from '../../shared/rng';
+import { boardWaiting, cardBest, cardHref, isNew, lastPlayedSlug, matchesSearch, NEW_FOR_DAYS, NOT_PLAYED, passesFilters, shouldRenderForStorage, sorted, type StatsFor, validFilters, validSort } from './cards';
 
 describe('cardBest', () => {
   it('shows the arcade score, or nothing before a score', () => {
@@ -65,6 +70,79 @@ describe('lastPlayedSlug', () => {
   });
 });
 
+describe('boardWaiting', () => {
+  it('is true for an unfinished normal board and for one of today, and for nothing else', () => {
+    expect(boardWaiting({ day: 0 }, '2026-12-27')).toBe(true);
+    expect(boardWaiting({ day: 20261227 }, '2026-12-27')).toBe(true);
+    expect(boardWaiting({ day: 20261226 }, '2026-12-27')).toBe(false);
+    for (const saved of [null, 7, [], {}]) expect(boardWaiting(saved, '2026-12-27')).toBe(false);
+  });
+
+  it('reads the boards that the games save', () => {
+    const mines = seededBoard(DIFFICULTIES.easy, createRng(1).next);
+    reveal(mines.board, mines.start);
+    for (const day of [null, '2026-12-27']) expect(boardWaiting(gameToSaved({ difficulty: 'easy', day, elapsedMs: 5, placedFlag: false, board: mines.board }), '2026-12-27')).toBe(true);
+    expect(GAME_MANIFESTS.filter((m) => m.UNFINISHED_KEY).map((m) => m.slug)).toEqual(['mines', 'nonogram']);
+  });
+});
+
+describe('shouldRenderForStorage', () => {
+  const WATCHED = ['mines:board', 'nonogram:board'];
+
+  it('re-renders for clears, trophies and daily records only', () => {
+    const states = new Map<string, boolean>();
+    const check = (key: string | null) => shouldRenderForStorage(key, WATCHED, () => false, states);
+    for (const key of [null, 'gh-arcade:trophies', 'gh-arcade:snake:daily']) {
+      expect(check(key), String(key)).toBe(true);
+    }
+    for (const key of [
+      'other:trophies',
+      'gh-arcade:settings',
+      'gh-arcade:hub:tag',
+      'gh-arcade:hub:sort',
+      'gh-arcade:mines:best-times',
+      'gh-arcade:crates:custom',
+      'gh-arcade:persist-asked',
+      'gh-arcade:storage-check',
+      'gh-arcade:hub:ios-install-hint',
+      'gh-arcade:stack:daily:2026-11-12',
+    ]) {
+      expect(check(key), key).toBe(false);
+    }
+  });
+
+  it('re-renders when an unfinished board starts or ends, not on each saved move', () => {
+    const today = '2026-12-27';
+    const saved: Record<string, unknown> = {};
+    const waiting = (key: string) => boardWaiting(saved[key] ?? null, today);
+    const states = new Map(WATCHED.map((key) => [key, false]));
+    let renders = 0;
+    const onStorage = (key: string | null) => {
+      if (!shouldRenderForStorage(key, WATCHED, waiting, states)) return;
+      renders++;
+      for (const watched of WATCHED) states.set(watched, waiting(watched));
+    };
+
+    saved['nonogram:board'] = { day: 0, cells: [1] };
+    onStorage('gh-arcade:nonogram:board');
+    expect(renders).toBe(1);
+
+    saved['nonogram:board'] = { day: 0, cells: [1, 2] };
+    onStorage('gh-arcade:nonogram:board');
+    saved['nonogram:board'] = { day: 20261227, cells: [1, 2, 3] };
+    onStorage('gh-arcade:nonogram:board');
+    expect(renders).toBe(1);
+
+    delete saved['nonogram:board'];
+    onStorage('gh-arcade:nonogram:board');
+    expect(renders).toBe(2);
+
+    saved['mines:board'] = { day: 20261226 };
+    onStorage('gh-arcade:mines:board');
+    expect(renders).toBe(2);
+  });
+});
+
 describe('cardHref', () => {
   it('opens the game on DAILY while the challenge of the day is waiting', () => {
     expect(cardHref('hop', true)).toBe('games/hop/?mode=daily');
@@ -80,15 +158,13 @@ describe('cardHref', () => {
 });
 
 describe('remembered choices', () => {
-  it('keeps a tag some game still has', () => {
-    expect(validTag('daily', GAMES)).toBe('daily');
+  it('keeps the filters that still mean something, once each', () => {
+    expect(validFilters(['daily', NOT_PLAYED, 'retired', 7, 'daily'], GAMES)).toEqual(['daily', NOT_PLAYED]);
   });
 
-  it('falls back to All for a tag no game has, or anything that is not a tag', () => {
-    expect(validTag('retired', GAMES)).toBeNull();
-    expect(validTag(null, GAMES)).toBeNull();
-    expect(validTag(7, GAMES)).toBeNull();
-    expect(validTag(['daily'], GAMES)).toBeNull();
+  it('still reads the one tag, or "All", that was saved before', () => {
+    expect(validFilters('daily', GAMES)).toEqual(['daily']);
+    for (const saved of [null, 'retired', 7, { daily: true }]) expect(validFilters(saved, GAMES)).toEqual([]);
   });
 
   it('keeps a known sort and falls back to featured for anything else', () => {
@@ -96,6 +172,22 @@ describe('remembered choices', () => {
     expect(validSort('bogus')).toBe('featured');
     expect(validSort(null)).toBe('featured');
     expect(validSort(2)).toBe('featured');
+  });
+});
+
+describe('passesFilters', () => {
+  const shown = (...filters: string[]) => slugs(GAMES.filter((g) => passesFilters(g, filters, ['hop', 'astro'])));
+
+  it('shows everything without a filter, and only what matches all of several', () => {
+    expect(shown()).toEqual(slugs(GAMES));
+    expect(shown('daily')).toEqual(['snake', 'hop']);
+    expect(shown('daily', 'classic')).toEqual(['snake']);
+    expect(shown('classic', 'shooter')).toEqual([]);
+  });
+
+  it('lists the games not played yet, alone or with a tag', () => {
+    expect(shown(NOT_PLAYED)).toEqual(['hop', 'astro']);
+    expect(shown(NOT_PLAYED, 'daily')).toEqual(['hop']);
   });
 });
 

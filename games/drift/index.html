@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Title, icons, fonts, the back link and the loader are added by build/game-pages.ts. -->
+  </head>
+  <body>
+    <div id="game">
+      <canvas id="stage"></canvas>
+
+      <div id="hud" hidden>
+        <div class="readout">
+          <span class="readout-value" id="hull-value">100</span>
+          <span class="readout-unit">hull</span>
+        </div>
+        <div class="hud-center">
+          <div class="readout-unit" id="muted" hidden></div>
+          <div class="readout">
+            <span class="readout-value" id="drill-value">0</span>
+            <span class="readout-unit">drill</span>
+          </div>
+          <div class="gauge" id="speed-gauge" aria-hidden="true"><i></i></div>
+        </div>
+        <div class="readout">
+          <span class="readout-value" id="ore-value">0</span>
+          <span class="readout-unit">ore</span>
+        </div>
+      </div>
+      <aside id="build" aria-label="Fitted upgrades" hidden></aside>
+      <button id="brake" class="game-button" type="button" hidden>Brake</button>
+
+      <div id="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title" hidden></div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

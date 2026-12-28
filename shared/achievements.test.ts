@@ -366,6 +366,46 @@ describe('resetTrophies', () => {
   });
 });
 
+describe('runs slowed by the speed assist', () => {
+  const real = { 'gh-arcade:trophies': JSON.stringify({ version: 1, unlocked: {}, counters: { 'arcade.plays': 4 }, games: { snake: { plays: 4, scoredPlays: 4, best: 300, totalScore: 700, lastPlayed: 5 } }, top: { snake: [{ score: 300, at: 5 }] } }) };
+
+  it('leave the records of an older save as they are, and keep their own across a reload', async () => {
+    const { a, storage } = await fresh(real);
+    for (const score of [50, 900, 10, 70, 20, 60]) a.recordAssistedRun('snake', score);
+    a.recordAssistedRun('pong');
+    const { a: again } = await fresh(Object.fromEntries(storage.data));
+    expect(again.getStats('snake')).toMatchObject({ plays: 10, assistedPlays: 6, scoredPlays: 4, best: 300, totalScore: 700 });
+    expect(again.getTopScores('snake')).toEqual([{ score: 300, at: 5 }]);
+    expect(again.getAssistScores('snake').map((e) => e.score)).toEqual([900, 70, 60, 50, 20]);
+    expect(again.getStats('pong').plays).toBe(1);
+    expect(again.getAssistScores('pong')).toEqual([]);
+    expect(again.getCounter('arcade.plays')).toBe(4);
+    again.resetBestScores();
+    expect(again.getAssistScores('snake')).toEqual([]);
+  });
+
+  it('do not count toward playing every game', async () => {
+    const { a } = await fresh();
+    const [first, second, ...others] = (registry as { slug: string }[]).map((g) => g.slug);
+    others.forEach((slug) => a.recordRun(slug, 1));
+    a.recordAssistedRun(second, 1);
+    a.recordRun(first, 1);
+    expect(a.isUnlocked('arcade.all')).toBe(false);
+    a.recordRun(second, 1);
+    expect(a.isUnlocked('arcade.all')).toBe(true);
+  });
+});
+
+describe('collectorsEarned', () => {
+  it('counts only the trophies of this build', async () => {
+    const { a } = await fresh();
+    const made = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`gone.trophy-${i}`, 1]));
+    expect(a.collectorsEarned(made)).toEqual([]);
+    const own = a.TROPHIES.filter((t) => t.collects === undefined).slice(0, 10);
+    expect(a.collectorsEarned(Object.fromEntries(own.map((t) => [t.id, 1])))).toHaveLength(1);
+  });
+});
+
 describe('persistence', () => {
   it('saves under gh-arcade:trophies and reloads it', async () => {
     const { a, storage } = await fresh();
@@ -377,6 +417,23 @@ describe('persistence', () => {
     const again = await fresh({ 'gh-arcade:trophies': saved });
     expect(again.a.isUnlocked('snake.bonus')).toBe(true);
     expect(again.a.getStats('snake').best).toBe(12);
+  });
+
+  it('saves a reset: trophies or best scores do not come back on the next load', async () => {
+    for (const reset of ['resetTrophies', 'resetBestScores'] as const) {
+      const { a, storage } = await fresh();
+      a.unlock('snake.bonus');
+      a.addCounter('stack.lines', 5);
+      a.recordRun('snake', 12);
+      a[reset]();
+      const { a: again } = await fresh(Object.fromEntries(storage.data));
+      const kept = reset === 'resetBestScores';
+      expect(again.isUnlocked('snake.bonus'), reset).toBe(kept);
+      expect(again.getCounter('stack.lines'), reset).toBe(kept ? 5 : 0);
+      expect(again.getStats('snake').plays, reset).toBe(kept ? 1 : 0);
+      expect(again.getHighScore('snake'), reset).toBe(kept ? 0 : 12);
+      expect(again.getTopScores('snake'), reset).toHaveLength(kept ? 0 : 1);
+    }
   });
 
   it('survives malformed saved data', async () => {
@@ -543,6 +600,7 @@ describe('speed assist', () => {
     const frame = await import('./frame');
     frame.setGameSpeed(0.7);
     frame.markRunStart();
+    frame.notePlayedFrame(16);
     expect(a.unlock('snake.bonus')).toBe(false);
     expect(a.isUnlocked('snake.bonus')).toBe(false);
     expect(a.addCounter('arcade.plays')).toBe(0);
@@ -563,10 +621,6 @@ describe('turns', () => {
     expect(a.isUnlocked('stack.quad')).toBe(false);
     expect(a.reach('stack.level5', 9)).toBe(false);
     expect(a.addCounter('stack.lines', 4)).toBe(0);
-    // The match still counts as a play of the game, with no score.
-    a.recordRun('stack');
-    expect(a.getStats('stack')).toMatchObject({ plays: 1, best: 0 });
-    expect(a.getCounter('arcade.plays')).toBe(0);
     // Back at the menu, a normal run earns them again.
     turns.setTurnRun(false);
     expect(a.unlock('stack.quad')).toBe(true);

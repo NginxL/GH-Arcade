@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { haloTexture,markTexture, padTexture, rimTexture } from '../art';
-import { loadBests, recordModeScore, runDetail } from '../best';
+import { loadBests, recordModeScore, runDetail, shownBest } from '../best';
 import {
   CENTER_X,
   CENTER_Y,
@@ -25,19 +25,20 @@ import { beginInput, nextRound, press, type RunState, startRun, type Step, timeo
 import { padAt, padCenter } from '../layout';
 import { sequenceForRound } from '../sequence';
 import { litMs, perfectBudgetMs, playbackAt, stepMs } from '../timing';
-import { trophiesFor } from '../../../shared/achievements';
+import { getHighScore, trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
 import { frameMs } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
-import { endRun, SCENE } from '../../../shared/scenes';
+import { endRun, SCENE, TURN_COLORS } from '../../../shared/scenes';
 import { noise, playNotes, tone } from '../../../shared/sfx';
+import { dailyAllowed, type Turn, turnFrom, turnHudLines, type TurnData, TURNS_START } from '../../../shared/turns';
 import { addGlow, burstEmitter, dailyHudLabel, drawGrid, fadeInScene, floatText, hex, HUD_LABEL_STYLE, hudText, impact, NEON, neonText, reducedMotion } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
 const { addCounter, reach } = trophiesFor<typeof TROPHIES>();
 
-export interface EchoGameData {
+export interface EchoGameData extends TurnData {
   mode?: ModeName;
   /** Play today's daily challenge: Classic rules on a sequence seeded from the date. */
   daily?: boolean;
@@ -66,6 +67,8 @@ export class GameScene extends Phaser.Scene {
   private rules: ModeRules = MODES.classic;
   /** The daily challenge being played, or null in a normal game. */
   private daily: DailyRun | null = null;
+  /** Whose run this is in the two-player TURNS mode, or null in a one-player game. */
+  private turn: Turn | null = null;
   /** Where sequences come from: seeded in a daily run, so everyone gets the same one. */
   private random: () => number = Math.random;
   private run!: RunState;
@@ -108,7 +111,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Scenes are reused between runs, so every run's state is reset here. */
   init(data: EchoGameData = {}): void {
-    this.daily = dailyRunFrom(data, GAME_ID);
+    this.turn = turnFrom(data);
+    this.daily = dailyAllowed(data) ? dailyRunFrom(data, GAME_ID) : null;
     // The daily is always Classic, so the day's result means the same for everyone.
     this.mode = !this.daily && data.mode === 'blitz' ? 'blitz' : 'classic';
     this.rules = MODES[this.mode];
@@ -142,7 +146,7 @@ export class GameScene extends Phaser.Scene {
     this.controls = new ArcadeControls(this);
     this.pause = new PauseController(this, this.controls, {
       canPause: () => !this.over,
-      restartData: { mode: this.mode, daily: this.daily !== null },
+      restartData: this.turn ? { mode: this.mode, ...TURNS_START } : { mode: this.mode, daily: this.daily !== null },
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       // A tap on the pause menu (including the one that resumes) is not a press of a pad.
@@ -197,11 +201,16 @@ export class GameScene extends Phaser.Scene {
     this.scoreText = hudText(this, 20, 28, '0');
     this.add.text(WIDTH - 20, 12, 'LIVES', HUD_LABEL_STYLE).setOrigin(1, 0);
 
+    const turn = this.turn;
     if (this.daily) dailyHudLabel(this, CENTER_X, 12, GAME_ID, this.daily, { align: 'center' });
-    else {
+    else if (turn) {
+      turnHudLines(turn).forEach((line, i) =>
+        this.add.text(CENTER_X, 12 + i * 16, line, { ...HUD_LABEL_STYLE, color: i === 0 ? hex(TURN_COLORS[turn.player]) : HUD_LABEL_STYLE.color }).setOrigin(0.5, 0),
+      );
+    } else {
       this.add.text(CENTER_X, 12, this.rules.label, { ...HUD_LABEL_STYLE, color: hex(NEON.yellow) }).setOrigin(0.5, 0);
       // The mode's own best: Blitz pays double, so the arcade's single best could be out of a mode's reach.
-      const best = loadBests()[this.mode];
+      const best = shownBest(loadBests(), this.mode, getHighScore(GAME_ID));
       if (best > 0) this.add.text(CENTER_X, 28, `BEST ${best.toLocaleString()}`, HUD_LABEL_STYLE).setOrigin(0.5, 0);
     }
 
@@ -373,7 +382,7 @@ export class GameScene extends Phaser.Scene {
     });
     // A daily run is recorded as the day's result by the game-over screen, not as a Classic best.
     const { score, perfects } = this.tally;
-    const newBest = countsForModeBest(this.daily !== null) && recordModeScore(this.mode, score);
+    const newBest = !this.turn && countsForModeBest(this.daily !== null) && recordModeScore(this.mode, score, getHighScore(GAME_ID));
     const detail = runDetail(this.rules.label, newBest, this.run.round, perfects);
     endRun(this, { gameId: GAME_ID, score, detail, ...dailyOutcome(this.daily) }, GAME_OVER_DELAY_MS);
   }

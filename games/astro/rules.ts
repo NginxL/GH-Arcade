@@ -226,6 +226,12 @@ export function moveUfo(u: Ufo, dt: number): boolean {
   return u.x < -UFO_RADIUS * 2 || u.x > WIDTH + UFO_RADIUS * 2;
 }
 
+/** Milliseconds until the saucer has crossed the screen; 0 once it has. The wait for the next one starts then, even if this one is shot. */
+export function ufoCrossing(u: Ufo): number {
+  const exit = UFO_RADIUS * 2;
+  return Math.max(0, ((u.vx > 0 ? WIDTH + exit - u.x : u.x + exit) / Math.abs(u.vx)) * 1000);
+}
+
 /** How far off the saucer's aim can be, in radians either way: it tightens in later waves. */
 export function ufoSpread(wave: number): number {
   return Math.max(0.5 - wave * 0.04, 0.12);

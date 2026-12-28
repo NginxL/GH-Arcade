@@ -36,7 +36,7 @@ import { firstMover, readBestRun, runDetail } from '../scoring';
 import type { TROPHIES } from '../trophies';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
-import { frameMs } from '../../../shared/frame';
+import { countsAsRecord, frameMs } from '../../../shared/frame';
 import { HoldRepeat } from '../../../shared/hold-repeat';
 import { PauseController } from '../../../shared/pause';
 import { createRng, type Rng } from '../../../shared/rng';
@@ -421,7 +421,7 @@ export class GameScene extends Phaser.Scene {
         if (end.hard) unlock('four.hard');
         addCounter('four.wins');
         reach('four.streak', end.streak);
-        if (end.newBest !== null) {
+        if (end.newBest !== null && countsAsRecord()) {
           this.bestRun = end.newBest;
           saveJSON(STREAK_KEY, { best: end.newBest });
         }

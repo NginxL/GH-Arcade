@@ -435,6 +435,7 @@ export class GameScene extends Phaser.Scene {
         this.blasts.splice(i, 1);
         continue;
       }
+      if (this.over) continue;
       const radius = blastRadius(b.age, b.maxRadius);
       for (let j = this.threats.length - 1; j >= 0; j--) {
         const t = this.threats[j];

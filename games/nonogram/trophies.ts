@@ -12,6 +12,9 @@ export const BEST_KEYS = [BEST_TIMES_KEY];
  */
 export const SAVE_KEYS: Record<string, SaveKeyMerge> = { [BEST_TIMES_KEY]: 'lower', [BOARD_KEY]: 'device' };
 
+/** The unfinished puzzle, which the hub card points out. */
+export const UNFINISHED_KEY = BOARD_KEY;
+
 /**
  * This game's trophies. The arcade collects every games/<slug>/trophies.ts automatically. The game
  * unlocks them through the typed helpers from `trophiesFor<typeof TROPHIES>()`, which only accept

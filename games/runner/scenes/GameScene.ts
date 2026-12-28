@@ -48,8 +48,10 @@ import { frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom, type Rng } from '../../../shared/rng';
 import { endRun, SCENE } from '../../../shared/scenes';
+import { helpKeys } from '../../../shared/settings';
 import { noise, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
+import { isTouchDevice } from '../../../shared/touch';
 import { burstEmitter, dailyHudLabel, fadeInScene, floatText, hex, HUD_LABEL_STYLE, HUD_STYLE, impact, NEON, neonText, reducedMotion, sparkTexture } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
@@ -186,7 +188,10 @@ export class GameScene extends Phaser.Scene {
     // Under the distance: the best score, or the daily challenge's label.
     if (this.daily) dailyHudLabel(this, WIDTH / 2, 43, GAME_ID, this.daily, { align: 'center', depth: 100 });
     else this.add.text(WIDTH / 2, 48, `BEST ${getHighScore(GAME_ID).toLocaleString()}`, HUD_LABEL_STYLE).setOrigin(0.5).setDepth(100);
-    this.hint = neonText(this, WIDTH / 2, 200, 'TAP / SPACE TO JUMP   SWIPE DOWN / ↓ TO SLIDE', 12, NEON.white).setDepth(100);
+    const hint = isTouchDevice()
+      ? 'TAP TO JUMP   SWIPE DOWN TO SLIDE'
+      : `TAP / ${helpKeys('action', 'SPACE').toUpperCase()} TO JUMP   SWIPE DOWN / ${helpKeys(['down', 'alt'], '↓').toUpperCase()} TO SLIDE`;
+    this.hint = neonText(this, WIDTH / 2, 200, hint, 12, NEON.white).setDepth(100);
     this.tweens.add({ targets: this.hint, alpha: 0, delay: 2500, duration: 800 });
 
     this.controls = new ArcadeControls(this);

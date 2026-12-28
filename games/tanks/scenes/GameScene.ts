@@ -51,11 +51,11 @@ import {
 } from '../ballistics';
 import { cpuShot } from '../cpu';
 import { fillGround, type Point, strokeLine } from '../draw';
-import { applyDamage, countsForPlayer, matchScore, matchWinner, other, readStreak, roundWinner, type Streak, streakAfter } from '../match';
+import { applyDamage, countsForPlayer, finishedStreak, matchScore, matchWinner, other, readStreak, roundWinner, type Streak, streakAfter } from '../match';
 import { carveCrater, flattenAt, generateTerrain, type Heights } from '../terrain';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
-import { frameSeconds } from '../../../shared/frame';
+import { countsAsRecord, frameSeconds } from '../../../shared/frame';
 import { PauseController } from '../../../shared/pause';
 import { createRng, type Rng } from '../../../shared/rng';
 import { endRun, SCENE, showMatchResult } from '../../../shared/scenes';
@@ -394,7 +394,7 @@ export class GameScene extends Phaser.Scene {
     this.drag = null;
     this.shooter = t.seat;
     // Once a vs-CPU match is under way it counts as lost until it ends, so quitting cannot save a streak.
-    if (!this.versus && !this.streakStaked) {
+    if (!this.versus && !this.streakStaked && countsAsRecord()) {
       this.streakStaked = true;
       saveJSON(STREAK_KEY, streakAfter(this.streakBefore, this.cpuLevel, false));
     }
@@ -592,7 +592,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.versus) {
       const won = winner === 0;
       if (won && TROPHY_LEVELS.includes(this.cpuLevel)) unlock('tanks.win');
-      const streak = streakAfter(this.streakBefore, this.cpuLevel, won);
+      const streak = finishedStreak(this.streakBefore, this.cpuLevel, won, countsAsRecord());
       saveJSON(STREAK_KEY, streak);
       if (won) reach('tanks.streak', streak.current);
       const score = matchScore({ won, roundsWon: a, damageDealt: this.damageDealt, level: this.cpuLevel });

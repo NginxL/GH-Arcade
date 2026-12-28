@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { HtmlTagDescriptor, IndexHtmlTransformContext } from 'vite';
 import registry from '../games/registry.json';
-import { BASE, CONTENT_SECURITY_POLICY, gamePages, gamePageTags, gameSlugOf, REPO_URL, SITE_IMAGE, SITE_URL } from './game-pages';
+import { BASE, CONTENT_SECURITY_POLICY, describeGame, gamePages, gamePageTags, gameSlugOf, REPO_URL, SITE_IMAGE, SITE_URL } from './game-pages';
 
 const gamesDir = resolve(import.meta.dirname, '..', 'games');
 const publicDir = resolve(gamesDir, '..', 'public');
@@ -14,7 +14,8 @@ function tagsFor(filename: string, dev = false): HtmlTagDescriptor[] {
   const hook = gamePages(games).transformIndexHtml;
   if (typeof hook !== 'object' || !('handler' in hook)) throw new Error('expected an object hook');
   const ctx = { filename, server: dev ? {} : undefined } as IndexHtmlTransformContext;
-  return hook.handler.call({} as never, '', ctx) as HtmlTagDescriptor[];
+  const result = hook.handler.call({} as never, '<div id="game"></div>', ctx) as HtmlTagDescriptor[] | { tags: HtmlTagDescriptor[] };
+  return Array.isArray(result) ? result : result.tags;
 }
 
 const find = (tags: HtmlTagDescriptor[], tag: string, attrs: Record<string, string> = {}) =>
@@ -189,10 +190,28 @@ describe('game index.html files', () => {
 
   it.each(pages)('%s keeps only its own markup, leaving the shared tags to the plugin', (name) => {
     const html = readFileSync(resolve(gamesDir, name, 'index.html'), 'utf8');
-    expect(html).toContain('<div id="game"></div>');
+    expect(html).toContain('<div id="game">');
     expect(html).toContain('<script type="module" src="./main.ts"></script>');
     for (const shared of ['<title', 'rel="icon"', 'fonts.googleapis.com', 'name="viewport"', 'game-loading', 'back-to-arcade']) {
       expect(html, `${name} repeats ${shared}`).not.toContain(shared);
+    }
+  });
+});
+
+describe('describeGame', () => {
+  it('gives the page a main landmark, a heading and a name for the canvas', () => {
+    const html = describeGame('<div id="game"></div>', { ...snake, controls: 'Arrows & "WASD"' });
+    expect(html).toContain('role="main"');
+    expect(html).toContain('<h1 class="visually-hidden">Neon Snake</h1></div>');
+    expect(html).toContain('data-label="Neon Snake. Controls: Arrows &#38; &#34;WASD&#34;"');
+  });
+
+  it('works on the page of every game and of the template', () => {
+    const slugs = readdirSync(gamesDir).filter((dir) => existsSync(resolve(gamesDir, dir, 'index.html')));
+    expect(slugs.length).toBeGreaterThan(games.length);
+    for (const slug of slugs) {
+      const html = describeGame(readFileSync(resolve(gamesDir, slug, 'index.html'), 'utf8'), { slug, title: slug });
+      expect(html.match(/<h1/g), slug).toHaveLength(1);
     }
   });
 });

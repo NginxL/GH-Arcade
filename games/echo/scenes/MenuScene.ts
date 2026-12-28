@@ -33,15 +33,17 @@ export class MenuScene extends Phaser.Scene {
         // Daily: Classic on the same sequence for everyone on a given (UTC) date, with its own best score.
         { label: DAILY_MODE_LABEL, data: { mode: 'classic', daily: true } },
       ],
+      turns: true,
     });
 
-    // What each mode is, under its option (buildMenu spaces three options 230 apart).
+    // What each mode is, under its option (buildMenu spaces four options 190 apart).
     const notes: [number, string][] = [
-      [WIDTH / 2 - 230, `GROWS BY 1, ${lives(MODES.classic.lives)}`],
-      [WIDTH / 2, `ALL NEW, ${lives(MODES.blitz.lives)}`],
-      [WIDTH / 2 + 230, 'SAME FOR EVERYONE'],
+      [WIDTH / 2 - 285, `GROWS BY 1\n${lives(MODES.classic.lives)}`],
+      [WIDTH / 2 - 95, `ALL NEW\n${lives(MODES.blitz.lives)}`],
+      [WIDTH / 2 + 95, 'SAME FOR\nEVERYONE'],
+      [WIDTH / 2 + 285, '2 PLAYERS\n1 DEVICE'],
     ];
-    for (const [x, what] of notes) this.add.text(x, 440, what, HUD_LABEL_STYLE).setOrigin(0.5);
+    for (const [x, what] of notes) this.add.text(x, 446, what, { ...HUD_LABEL_STYLE, align: 'center', lineSpacing: 4 }).setOrigin(0.5);
   }
 
   /** Four faint pads in their diamond behind the title, lighting in turn. */

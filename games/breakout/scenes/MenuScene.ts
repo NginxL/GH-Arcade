@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
-import { GAME_ID, HEIGHT, ROW_COLORS, WIDTH } from '../config';
+import { COLORS, EDITOR_SCENE, GAME_ID, HEIGHT, ROW_COLORS, WIDTH } from '../config';
+import { linkedLevel, withoutLevel } from '../levels';
+import { announce } from '../../../shared/announce';
 import { DAILY_MODES } from '../../../shared/rng';
 import { buildMenu, SCENE } from '../../../shared/scenes';
 import { helpKeys } from '../../../shared/settings';
-import { reducedMotion } from '../../../shared/ui';
+import { neonText, reducedMotion } from '../../../shared/ui';
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -11,6 +13,16 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
+    const shared = linkedLevel(window.location.search);
+    if (shared) {
+      const { pathname, search, hash } = window.location;
+      window.history.replaceState(window.history.state, '', pathname + withoutLevel(search) + hash);
+      if (shared.ok) {
+        this.scene.start(EDITOR_SCENE, { shared: shared.grid });
+        return;
+      }
+    }
+
     // Decorative falling bricks in the background.
     for (let i = 0; i < 18; i++) {
       const brick = this.add
@@ -37,5 +49,11 @@ export class MenuScene extends Phaser.Scene {
       // Editor: the game scene passes this choice on to the level editor (see GameScene.init).
       modes: [...DAILY_MODES, { label: 'EDITOR', data: { editor: true } }],
     });
+
+    if (shared && !shared.ok) {
+      const message = `BAD LEVEL LINK: ${shared.reason.toUpperCase()}`;
+      neonText(this, WIDTH / 2, 365, message, 10, COLORS.pink);
+      announce(message);
+    }
   }
 }

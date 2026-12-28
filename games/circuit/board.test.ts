@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createRng } from '../../shared/rng';
-import { BOARDS } from './config';
+import { createRng, dailyRng } from '../../shared/rng';
+import { BOARDS, WINDING } from './config';
 import {
   arms,
   type Board,
@@ -132,6 +132,14 @@ describe('buildTree', () => {
 });
 
 describe('generateBoard', () => {
+  it('pins the first board of a past daily', () => {
+    expect(generateBoard(5, 5, dailyRng('circuit', '2026-11-13', 'board:0').next, WINDING)).toEqual({
+      cols: 5, rows: 5, source: 20, par: 24,
+      masks: [2, 13, 2, 4, 3, 6, 9, 9, 13, 3, 3, 9, 8, 14, 8, 3, 3, 12, 7, 1, 9, 10, 12, 9, 12],
+      solution: [2, 14, 8, 2, 12, 6, 9, 6, 14, 9, 3, 12, 1, 7, 8, 6, 9, 6, 13, 4, 3, 10, 9, 3, 9],
+    });
+  });
+
   it('gives the same board for the same seed', () => {
     const a = generateBoard(7, 7, createRng('daily').next);
     const b = generateBoard(7, 7, createRng('daily').next);

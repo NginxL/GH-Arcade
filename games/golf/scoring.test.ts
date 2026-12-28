@@ -9,6 +9,7 @@ import {
   roundScore,
   roundWinners,
   scorecardLines,
+  soloRound,
   summarize,
   teeOrder,
   toPar,
@@ -138,5 +139,13 @@ describe('hot seat', () => {
     expect(winnersTitle([0, 2, 3], 4)).toBe('P1, P3 & P4 TIE');
     expect(roundWinners([[3], [3]])).toEqual([0, 1]);
     expect(winnersTitle([0, 1], 2)).toBe('ALL TIED');
+  });
+
+  it('allows trophies and bests only for a solo round', () => {
+    expect(soloRound(1)).toBe(true);
+    expect(soloRound(2)).toBe(false);
+    expect(soloRound(MAX_PLAYERS)).toBe(false);
+    expect(soloRound(0)).toBe(false);
+    expect(soloRound(NaN)).toBe(false);
   });
 });

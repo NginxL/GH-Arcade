@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { gridStep, stepIndex, steppedValue } from './navigation';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gridStep, movePanelFocus, stepIndex, steppedValue } from './navigation';
 
 describe('stepIndex', () => {
   it('starts at the first control when nothing is chosen yet', () => {
@@ -68,5 +68,80 @@ describe('gridStep', () => {
 
   it('has nowhere to go without cards', () => {
     expect(gridStep(0, -1, 1, 0, 4)).toBe(-1);
+  });
+});
+
+describe('movePanelFocus in the Trophies panel', () => {
+  const HEADER = 130;
+  const VIEW = 800;
+  const SECTION = 200;
+
+  /** A dialog with a sticky header (Close, Jump to) over 24 sections, each with one link 40 px down, and a button at the end. */
+  function trophies(jumpedTo?: number) {
+    const page = { activeElement: null as unknown, querySelectorAll: () => [] };
+    vi.stubGlobal('document', page);
+    const end = HEADER + 24 * SECTION;
+    const dialog = {
+      scrollTop: 0,
+      clientHeight: VIEW,
+      getBoundingClientRect: () => ({ top: 0, bottom: VIEW }),
+      scrollBy({ top }: { top: number }) {
+        dialog.scrollTop = Math.max(0, Math.min(end + 60 - VIEW, dialog.scrollTop + top));
+      },
+      querySelectorAll: () => controls,
+      querySelector: (selector: string) => (selector === '.trophy-nav' ? header : jumpedTo === undefined ? null : section),
+    };
+    const control = (name: string, box: () => { top: number; bottom: number }, order: number) => ({
+      name,
+      order,
+      getAttribute: () => null,
+      getClientRects: () => [{}],
+      getBoundingClientRect: box,
+      classList: { add: () => undefined },
+      focus(this: object) {
+        page.activeElement = this;
+      },
+      scrollIntoView: () => undefined,
+    });
+    const placed = (name: string, y: number, order: number) => control(name, () => ({ top: y - dialog.scrollTop, bottom: y + 30 - dialog.scrollTop }), order);
+    const inHeader = [control('close', () => ({ top: 10, bottom: 40 }), -2), control('jump', () => ({ top: 90, bottom: 120 }), -1)];
+    const controls = [...inHeader, ...Array.from({ length: 24 }, (_, i) => placed(`link${i}`, HEADER + i * SECTION + 40, i)), placed('reset', end, 24)];
+    const header = { contains: (el: unknown) => inHeader.includes(el as never), getBoundingClientRect: () => ({ top: 0, bottom: HEADER }) };
+    const section = { compareDocumentPosition: (el: { order: number }) => (el.order >= jumpedTo! ? 4 : 2) };
+    if (jumpedTo !== undefined) dialog.scrollBy({ top: jumpedTo * SECTION });
+    page.activeElement = inHeader[1];
+    const press = (dir: number) => movePanelFocus(dialog as unknown as HTMLDialogElement, dir);
+    const focused = () => page.activeElement as (typeof controls)[number];
+    return { press, focused };
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([0, 10, 23])('goes to the first link of game %i after a jump to it', (game) => {
+    const { press, focused } = trophies(game);
+    press(1);
+    expect(focused().name).toBe(`link${game}`);
+  });
+
+  it('starts at the top of the list when nothing was jumped to', () => {
+    const { press, focused } = trophies();
+    press(1);
+    expect(focused().name).toBe('link0');
+  });
+
+  it('never leaves the focus behind the header or off screen, going down or up', () => {
+    const { press, focused } = trophies(12);
+    const visited = new Set<string>();
+    for (const dir of [...Array(60).fill(1), ...Array(120).fill(-1)]) {
+      const before = focused();
+      press(dir);
+      if (focused() === before) continue;
+      visited.add(focused().name);
+      const { top, bottom } = focused().getBoundingClientRect();
+      if (focused().order >= 0) expect(top, focused().name).toBeGreaterThanOrEqual(HEADER);
+      expect(bottom, focused().name).toBeLessThanOrEqual(VIEW);
+    }
+    // All the way down, then back up through every link into the header.
+    expect(visited.size).toBe(27);
+    expect(focused().name).toBe('close');
   });
 });

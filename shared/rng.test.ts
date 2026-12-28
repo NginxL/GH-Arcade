@@ -1,5 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { arcadeDailyStreak, createRng, dailiesPlayed, DAILY_KEEP, DAILY_MODES, dailyResult, dailyRng, dailyRunFrom, dailySeed, diceFor, dailyStreak, getDailyBest, getDailyHistory, msUntilNextDaily, playedDaily, submitDailyScore, takeLinkedDayPlayed, waitText } from './rng';
+import { modeIndex } from './modes';
+import {
+  arcadeDailyStreak,
+  continueModes,
+  createRng,
+  dailiesPlayed,
+  DAILY_KEEP,
+  DAILY_MODES,
+  dailyResult,
+  dailyRng,
+  dailyRunFrom,
+  dailySeed,
+  dailyStreak,
+  diceFor,
+  fnv1a,
+  getDailyBest,
+  getDailyHistory,
+  msUntilNextDaily,
+  playedDaily,
+  submitDailyScore,
+  takeLinkedDayPlayed,
+  waitText,
+} from './rng';
 import { installMemoryStorage } from './test-utils';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -9,7 +31,21 @@ const take = (seed: number | string, n = 8) => {
   return Array.from({ length: n }, () => rng.next());
 };
 
+describe('fnv1a', () => {
+  it('matches standard 32-bit FNV-1a vectors and accepts a custom seed', () => {
+    expect(fnv1a('')).toBe(0x811c9dc5);
+    expect(fnv1a('a')).toBe(0xe40c292c);
+    expect(fnv1a('foobar')).toBe(0xbf9cf968);
+    expect(fnv1a('a', 0x01000193)).toBe(0x85030ff6);
+  });
+});
+
 describe('createRng', () => {
+  it('pins the first four values of a numeric seed for replay compatibility', () => {
+    // Changing this sequence changes daily games and shared replays.
+    expect(take(42, 4)).toEqual([2581720956, 1925393290, 3661312704, 2876485805].map((n) => n / 2 ** 32));
+  });
+
   it('gives the same sequence for the same seed', () => {
     expect(take(42)).toEqual(take(42));
     expect(take('2026-11-12')).toEqual(take('2026-11-12'));
@@ -87,6 +123,13 @@ describe('daily challenge', () => {
 
 describe('daily challenge helpers', () => {
   const first = (rng: { next: () => number }, n = 6) => Array.from({ length: n }, () => rng.next());
+
+  it('pins the first four daily values for replay compatibility', () => {
+    // This sequence is part of the daily game format, not just a repeatability check.
+    expect(first(dailyRng('stack', '2026-11-13'), 4)).toEqual(
+      [2921204864, 3932423707, 3922950057, 1476792515].map((n) => n / 2 ** 32),
+    );
+  });
 
   it('offers a normal game and a daily one from the menu', () => {
     expect(DAILY_MODES.map((m) => m.label)).toEqual(['PLAY', 'DAILY']);
@@ -187,6 +230,24 @@ describe('daily challenge helpers', () => {
     }
   });
 
+  it('diceFor covers all four integer values in a fixed daily', () => at('2026-11-13T12:00:00Z', () => {
+    const die = diceFor(dailyRunFrom({ daily: true }, 'stack'))('range');
+    const rolls = Array.from({ length: 200 }, () => die.between(3, 6));
+    expect([...new Set(rolls)].sort()).toEqual([3, 4, 5, 6]);
+  }));
+
+  it('diceFor covers all four integer values in a normal game without a random test outcome', () => {
+    let i = 0;
+    const random = vi.spyOn(Math, 'random').mockImplementation(() => (i++ % 4) / 4);
+    try {
+      const die = diceFor(null)('range');
+      const rolls = Array.from({ length: 200 }, () => die.between(3, 6));
+      expect([...new Set(rolls)].sort()).toEqual([3, 4, 5, 6]);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it('dailyResult records the score and words the game-over line', () => {
     installMemoryStorage();
     expect(dailyResult('hop', 1200, '2026-11-13')).toBe('DAILY 2026-11-13   NEW BEST TODAY');
@@ -222,6 +283,25 @@ describe('daily history', () => {
     expect([...storage.data.keys()].sort()).toEqual(['gh-arcade:hop:daily:2026-11-12', 'gh-arcade:stack:daily']);
     expect(getDailyBest('hop', '2026-11-12')).toBe(33);
     expect([...storage.data.keys()].sort()).toEqual(['gh-arcade:hop:daily', 'gh-arcade:stack:daily']);
+  });
+
+  it('scans storage once across repeated daily history reads for multiple games', () => {
+    const storage = installMemoryStorage({
+      'gh-arcade:stack:daily:2026-11-11': '900',
+      'gh-arcade:hop:daily:2026-11-12': '33',
+      'gh-arcade:snake:daily': JSON.stringify({ '2026-11-13': 50 }),
+      'unrelated:key': '1',
+    });
+    const keySpy = vi.spyOn(storage, 'key');
+    const totalKeys = storage.length;
+    expect(getDailyHistory('stack')).toEqual({ '2026-11-11': 900 });
+    expect(getDailyHistory('stack')).toEqual({ '2026-11-11': 900 });
+    expect(getDailyBest('hop', '2026-11-12')).toBe(33);
+    expect(playedDaily('snake', '2026-11-13')).toBe(true);
+    expect(getDailyHistory('runner')).toEqual({});
+    expect(dailyStreak('stack', '2026-11-11')).toBe(1);
+    expect(arcadeDailyStreak(['stack', 'hop', 'snake'], '2026-11-13')).toBe(3);
+    expect(keySpy).toHaveBeenCalledTimes(totalKeys);
   });
 
   it('ignores malformed saved entries', () => {
@@ -366,5 +446,30 @@ describe('dailies across the arcade', () => {
     submitDailyScore('hop', 10, '2026-11-12');
     expect(arcadeDailyStreak(GAMES, '2026-11-13')).toBe(2);
     expect(arcadeDailyStreak(GAMES, '2026-11-14')).toBe(0);
+  });
+});
+
+describe('continueModes', () => {
+  const labels = (savedDay: string | null, search: string) => continueModes(savedDay, search).map((m) => m.label);
+  const today = dailySeed();
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+  it('offers CONTINUE and NEW GAME for an unfinished board', () => {
+    expect(labels(null, '')).toEqual(['CONTINUE', 'NEW GAME']);
+    expect(labels(null, '?mode=easy')).toEqual(['CONTINUE', 'NEW GAME']);
+  });
+
+  it('adds the daily a link asks for, and the link selects it', () => {
+    for (const search of ['?mode=daily', `?mode=daily&day=${yesterday}`]) {
+      const modes = labels(null, search);
+      expect(modes).toEqual(['CONTINUE', 'DAILY', 'NEW GAME']);
+      expect(modeIndex(modes, search)).toBe(1);
+    }
+    expect(labels(today, `?mode=daily&day=${yesterday}`)).toContain('DAILY');
+  });
+
+  it('leaves it out when the unfinished board is that daily', () => {
+    expect(labels(today, '?mode=daily')).toEqual(['CONTINUE', 'NEW GAME']);
+    expect(labels(today, `?mode=daily&day=${today}`)).toEqual(['CONTINUE', 'NEW GAME']);
   });
 });

@@ -221,9 +221,12 @@ export function fadeOutScene(scene: Phaser.Scene, ms = FADE_MS): void {
 }
 
 /** Fades the camera out, then starts another scene. */
-export function fadeToScene(scene: Phaser.Scene, key: string, data?: object): void {
+export function fadeToScene(scene: Phaser.Scene, key: string, data?: object, beforeStart?: () => void): void {
   fadeOutScene(scene);
-  scene.cameras.main.once('camerafadeoutcomplete', () => scene.scene.start(key, data));
+  scene.cameras.main.once('camerafadeoutcomplete', () => {
+    beforeStart?.();
+    scene.scene.start(key, data);
+  });
 }
 
 /** Camera shake strength that counts as a full-strength rumble; the hardest hits in the games use it. */

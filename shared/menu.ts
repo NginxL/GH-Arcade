@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { announce } from './announce';
 import type { ArcadeControls } from './controls';
 import { tone } from './sfx';
 import { HUD_COLOR, NEON, neonText } from './ui';
@@ -57,9 +58,10 @@ export class OptionMenu {
       const t = neonText(scene, x, y, item.label, size, NEON.white).setDepth(opts.depth ?? 0);
       t.setInteractive({ useHandCursor: true });
       t.on('pointerover', () => {
-        if (!this.enabled) return;
+        if (!this.enabled || this.selected === i) return;
         this.selected = i;
         this.paint();
+        this.say();
       });
       t.on('pointerdown', () => this.choose(i));
       return t;
@@ -90,8 +92,10 @@ export class OptionMenu {
 
   /** Changes an option's text, e.g. to show the current value of a setting. */
   setLabel(index: number, label: string): void {
+    const changed = this.texts[index].text !== label;
     this.texts[index].setText(label);
     this.paint();
+    if (changed && this.enabled && index === this.selected) this.say();
   }
 
   setVisible(on: boolean): void {
@@ -109,6 +113,7 @@ export class OptionMenu {
       const first = this.opts.selected ?? 0;
       this.selected = first >= 0 && first < this.texts.length ? first : 0;
       this.paint();
+      this.say();
     }
   }
 
@@ -116,7 +121,13 @@ export class OptionMenu {
     const n = this.texts.length;
     this.selected = (this.selected + dir + n) % n;
     this.paint();
+    this.say();
     tone({ freq: 660, duration: 0.03, type: 'square', volume: 0.03 });
+  }
+
+  /** Tells a screen reader which option the menu is on. */
+  private say(): void {
+    announce(`${this.texts[this.selected].text}, ${this.selected + 1} of ${this.texts.length}`);
   }
 
   private choose(i: number): void {

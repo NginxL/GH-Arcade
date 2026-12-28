@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -60,39 +61,44 @@ describe('PWA manifest shortcuts', () => {
 });
 
 describe('service worker', () => {
-  // The registration is manual (injectRegister: false), so the plugin does not add these by itself.
-  // Without them a new version waits until every arcade tab is closed and the update notices never show.
-  it('takes over as soon as a new version is installed', async () => {
+  /** Builds the worker into an empty folder holding `files`, and returns its source. */
+  async function worker(files: Record<string, string> = {}): Promise<string> {
     const outDir = mkdtempSync(join(tmpdir(), 'gh-arcade-sw-'));
     try {
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(outDir, name), text);
       await (await pwaApi({ logLevel: 'silent', build: { outDir, emptyOutDir: false } })).generateSW();
-      const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
-      // Workbox writes either an unconditional self.skipWaiting() or a listener that waits for a
-      // SKIP_WAITING message from the page, which the plugin's autoUpdate client never sends.
-      expect(sw).toContain('self.skipWaiting()');
-      expect(sw).not.toContain('SKIP_WAITING');
-      expect(sw).toMatch(/clientsClaim\(\)/);
+      return readFileSync(join(outDir, 'sw.js'), 'utf8');
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }
+  }
+  const listed = (sw: string) => JSON.parse(/\[\{"integrity".*?\}\]/.exec(sw)![0]) as { url: string; revision: string | null; integrity?: string }[];
+  const integrity = (bytes: string | Buffer) => `sha256-${createHash('sha256').update(bytes).digest('base64')}`;
+
+  // Without these a new version waits until every arcade tab is closed and the update notices never show.
+  it('takes over as soon as a new version is installed', async () => {
+    const sw = await worker();
+    expect(sw).toContain('self.skipWaiting()');
+    expect(sw).not.toContain('SKIP_WAITING');
+    expect(sw).toContain('self.clients.claim()');
   }, 60_000);
 
   // A precache entry with a revision is fetched past the HTTP cache, so a first visit would download
   // every thumbnail in view twice: once for the hub's cards and again for the installing worker.
   it('precaches each card thumbnail at the versioned address the hub loads, with no revision', async () => {
-    const outDir = mkdtempSync(join(tmpdir(), 'gh-arcade-sw-'));
-    try {
-      await (await pwaApi({ logLevel: 'silent', build: { outDir, emptyOutDir: false } })).generateSW();
-      const sw = readFileSync(join(outDir, 'sw.js'), 'utf8');
-      const versions = thumbnailVersions(registry, join(import.meta.dirname, '..', 'public'));
-      const thumbnails = registry.flatMap((game) => ('thumbnail' in game && game.thumbnail ? [game.thumbnail] : []));
-      expect(thumbnails.length).toBeGreaterThan(0);
-      for (const thumbnail of thumbnails) {
-        // Workbox quotes the keys in a readable worker and drops the quotes in a minified one.
-        const address = thumbnailUrl(thumbnail, versions).replace(/[.?]/g, '\\$&');
-        expect(sw).toMatch(new RegExp(`"?url"?:\\s*"${address}",\\s*"?revision"?:\\s*null`));      }
-    } finally {
-      rmSync(outDir, { recursive: true, force: true });
+    const files = listed(await worker());
+    const publicDir = join(import.meta.dirname, '..', 'public');
+    const versions = thumbnailVersions(registry, publicDir);
+    const thumbnails = registry.flatMap((game) => ('thumbnail' in game && game.thumbnail ? [game.thumbnail] : []));
+    expect(thumbnails.length).toBeGreaterThan(0);
+    for (const thumbnail of thumbnails) {
+      expect(files).toContainEqual({ url: thumbnailUrl(thumbnail, versions), revision: null, integrity: integrity(readFileSync(join(publicDir, thumbnail))) });
     }
+  }, 60_000);
+
+  it('lists every built file with the hash the worker checks its saved copy against', async () => {
+    const files = listed(await worker({ 'index.html': '<p>hub</p>' }));
+    expect(files.find((file) => file.url === 'index.html')?.integrity).toBe(integrity('<p>hub</p>'));
+    expect(files.filter((file) => !file.integrity).map((file) => file.url)).toEqual(['manifest.webmanifest']);
   }, 60_000);
 });

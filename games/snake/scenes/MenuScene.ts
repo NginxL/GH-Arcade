@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { GAME_ID, HEIGHT, WIDTH } from '../config';
+import { phoneLobby } from '../../../shared/phone-menu';
 import { DAILY_MODE_LABEL } from '../../../shared/rng';
 import { buildMenu, SCENE } from '../../../shared/scenes';
-import { helpKeys } from '../../../shared/settings';
+import { helpKeys, seatHelpKeys } from '../../../shared/settings';
 import { drawGrid, NEON, reducedMotion } from '../../../shared/ui';
 
 const TRAIL = 26;
@@ -21,7 +22,8 @@ export class MenuScene extends Phaser.Scene {
       gameId: GAME_ID,
       title: ['NEON', 'SNAKE'],
       colors: [NEON.cyan, NEON.green],
-      help: `Solo: ${helpKeys(['left', 'right', 'up', 'down'], 'arrows / WASD')} / swipe / d-pad    Versus: P1 WASD or pad 1, P2 arrows or pad 2\nPause: ${helpKeys('pause', 'P')} / Start    Mute: ${helpKeys('mute', 'M')}`,
+      help: `Solo: ${helpKeys(['left', 'right', 'up', 'down'], 'arrows / WASD')} / swipe / d-pad    Versus: P1 ${seatHelpKeys(1, ['up', 'left', 'down', 'right'], 'WASD')} or pad 1, P2 ${seatHelpKeys(2, ['up', 'left', 'down', 'right'], 'arrows')} or pad 2\nPause: ${helpKeys('pause', 'P')} / Start    Mute: ${helpKeys('mute', 'M')}`,
+      lobby: phoneLobby,
       modes: [
         { label: '1 PLAYER', data: { players: 1 } },
         { label: '2 PLAYERS', data: { players: 2 } },

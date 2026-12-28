@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { BOARD, GAME_ID, HEIGHT, HINT_LIMIT, HINT_MAX_MS, HINT_SHOW_MS, HINT_SLICE_MS, MAX_CELL, REPEAT_DELAY_MS, SOLVED_MS, STEP_MS, WIDTH } from '../config';
+import { BOARD, GAME_ID, HEIGHT, HINT_LIMIT, HINT_MAX_MS, HINT_MAX_NODES, HINT_SHOW_MS, HINT_SLICE_MS, MAKE_SLICE_MS, MAX_CELL, REPEAT_DELAY_MS, SOLVED_MS, STEP_MS, WIDTH } from '../config';
 import { EXTRA_CONTROLS } from '../controls';
 import { type CustomBests, customId, loadCustomBests, readCustom, recordCustomSolve, saveCustomBests } from '../custom';
+import { type DailyLevel, dailyScore, readyDaily, startDaily } from '../daily';
 import { LEVELS } from '../levels';
 import { loadProgress, parCount, type Progress, recordSolve, saveProgress, solvedCount, totalScore } from '../progress';
 import { DIRS, type Dir, type Level, liveCells, type MoveResult, parseLevel, Puzzle, type State, VEC } from '../rules';
@@ -9,19 +10,22 @@ import { beginSearch, type Hint, hintFrom, hintFromPath, type SearchRun } from '
 import type { TROPHIES } from '../trophies';
 import { trophiesFor } from '../../../shared/achievements';
 import { ArcadeControls } from '../../../shared/controls';
+import { markRunStart } from '../../../shared/frame';
 import { HoldRepeat } from '../../../shared/hold-repeat';
+import { ownControls, ownHelp } from '../../../shared/own-controls';
 import { PauseController } from '../../../shared/pause';
+import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, finishRun, SCENE } from '../../../shared/scenes';
 import { keyLabel } from '../../../shared/settings';
 import { tone, playNotes, SUCCESS_NOTES } from '../../../shared/sfx';
 import { isTouchDevice, onSwipe, VirtualButton } from '../../../shared/touch';
-import { burstEmitter, drawGrid, fadeToScene, hex, HUD_LABEL_STYLE, HUD_STYLE, NEON, reducedMotion, showBanner, fadeInScene, fadeOutScene } from '../../../shared/ui';
+import { burstEmitter, dailyHudLabel, drawGrid, fadeToScene, hex, HUD_LABEL_STYLE, HUD_STYLE, NEON, reducedMotion, showBanner, fadeInScene, fadeOutScene } from '../../../shared/ui';
 import { SELECT_SCENE } from './SelectScene';
 
 const { unlock, reach } = trophiesFor<typeof TROPHIES>();
 
 type Extra = keyof typeof EXTRA_CONTROLS;
-type Phase = 'play' | 'solved';
+type Phase = 'making' | 'play' | 'solved';
 
 /** Base size of the generated textures; they are scaled to the level's cell size. */
 const TEX = 64;
@@ -43,6 +47,12 @@ export class GameScene extends Phaser.Scene {
   /** A pasted level in play (see custom.ts), in place of level `index`: no par, score or trophies. */
   private custom: { id: string; level: Level; more: boolean } | null = null;
   private customBests: CustomBests = {};
+  /** The daily challenge being played, in place of level `index`, or null. Its level is made from the date (see daily.ts). */
+  private daily: DailyRun | null = null;
+  private dailyLevel: DailyLevel | null = null;
+  /** The day's level while it is being made, a little every frame (see workOnDaily). */
+  private making: ReturnType<typeof startDaily> | null = null;
+  private makingText: Phaser.GameObjects.Text | null = null;
   private level!: Level;
   private puzzle!: Puzzle;
   /** Cells a crate can still reach a target from (see liveCells). */
@@ -77,6 +87,8 @@ export class GameScene extends Phaser.Scene {
   private plan: Dir[] | null = null;
   /** True once a hint has been shown on this visit to the level, which holds back the par trophy. */
   private hinted = false;
+  /** Hints shown on this visit; each one costs points in the daily. */
+  private hints = 0;
   private hintArrow!: Phaser.GameObjects.Graphics;
   private thinkingText!: Phaser.GameObjects.Text;
 
@@ -84,12 +96,16 @@ export class GameScene extends Phaser.Scene {
     super(SCENE.game);
   }
 
-  init(data: { level?: number; custom?: unknown; more?: unknown }): void {
+  init(data: { level?: number; custom?: unknown; more?: unknown; daily?: boolean }): void {
+    this.daily = dailyRunFrom(data, GAME_ID);
     this.index = typeof data.level === 'number' && LEVELS[data.level] ? data.level : 0;
     // Checked again here, so a level reaches the board only through readCustom whatever started the scene.
     const read = Array.isArray(data.custom) ? readCustom(data.custom.join('\n')) : null;
     this.custom = read?.ok ? { id: customId(read.rows), level: read.level, more: data.more === true } : null;
-    this.phase = 'play';
+    this.dailyLevel = this.daily ? readyDaily(this.daily.day) : null;
+    this.making = null;
+    this.makingText = null;
+    this.phase = this.daily && !this.dailyLevel ? 'making' : 'play';
     this.queue = [];
     this.repeat.reset();
     this.crates = [];
@@ -98,15 +114,37 @@ export class GameScene extends Phaser.Scene {
     this.thinking = null;
     this.plan = null;
     this.hinted = false;
+    this.hints = 0;
   }
 
   create(): void {
     fadeInScene(this);
     drawGrid(this, WIDTH, HEIGHT);
+    if (this.daily && !this.dailyLevel) {
+      this.making = startDaily(this.daily);
+      this.makingText = this.add.text(WIDTH / 2, HEIGHT / 2, 'BUILDING THE DAILY LEVEL', { ...HUD_LABEL_STYLE, color: hex(NEON.yellow) }).setOrigin(0.5);
+      return;
+    }
+    this.build();
+  }
+
+  /** Works on the day's level for a few milliseconds, and puts it up once it is done. A slow phone takes a few frames more and never stalls. */
+  private workOnDaily(): void {
+    const began = performance.now();
+    while (this.making && !this.dailyLevel && performance.now() - began < MAKE_SLICE_MS) this.dailyLevel = this.making();
+    if (!this.dailyLevel) return;
+    this.making = null;
+    this.makingText?.destroy();
+    this.phase = 'play';
+    this.build();
+  }
+
+  /** Puts the level on screen, ready to play. */
+  private build(): void {
     this.makeTextures();
     this.progress = loadProgress();
     this.customBests = this.custom ? loadCustomBests() : {};
-    this.level = this.custom ? this.custom.level : parseLevel(LEVELS[this.index].map);
+    this.level = this.dailyLevel?.level ?? this.custom?.level ?? parseLevel(LEVELS[this.index].map);
     this.puzzle = new Puzzle(this.level);
     this.live = liveCells(this.level);
 
@@ -119,7 +157,7 @@ export class GameScene extends Phaser.Scene {
     this.burst = burstEmitter(this, 200, 550);
     this.makeHud();
 
-    this.controls = new ArcadeControls<Extra>(this, EXTRA_CONTROLS);
+    this.controls = new ArcadeControls<Extra>(this, ownControls(GAME_ID, EXTRA_CONTROLS));
     this.pause = new PauseController(this, this.controls, { canPause: () => this.phase === 'play' });
     if (isTouchDevice()) {
       const undo = new VirtualButton(this, 70, HEIGHT - 52, 'UNDO', NEON.cyan, 34);
@@ -138,13 +176,17 @@ export class GameScene extends Phaser.Scene {
     // A button still held from the level select would otherwise count as a fresh press.
     this.readyAt = this.time.now + 250;
     this.refreshHud();
-    const title = this.custom ? (this.custom.more ? 'FIRST LEVEL OF THE SET' : 'CUSTOM LEVEL') : `${this.index + 1}. ${LEVELS[this.index].name.toUpperCase()}`;
+    const title = this.daily ? (this.daily.past ? 'PAST DAILY' : 'DAILY LEVEL') : this.custom ? (this.custom.more ? 'FIRST LEVEL OF THE SET' : 'CUSTOM LEVEL') : `${this.index + 1}. ${LEVELS[this.index].name.toUpperCase()}`;
     showBanner(this, title, NEON.orange, HEIGHT / 2);
   }
 
   // ---------------------------------------------------------------- input
 
   update(_time: number, deltaMs: number): void {
+    if (this.phase === 'making') {
+      this.workOnDaily();
+      return;
+    }
     // The scene clock, which the step timings below are measured on.
     const now = this.time.now;
     if (this.pause.isPaused || now < this.readyAt) return;
@@ -274,7 +316,7 @@ export class GameScene extends Phaser.Scene {
       this.showHint(known);
       return;
     }
-    this.thinking = { run: beginSearch(this.level, state, HINT_LIMIT), from: state, spentMs: 0 };
+    this.thinking = { run: beginSearch(this.level, state, HINT_LIMIT, HINT_MAX_NODES), from: state, spentMs: 0 };
     this.thinkingText.setVisible(true);
     this.think();
   }
@@ -311,6 +353,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.plan = hint.path;
     this.hinted = true;
+    this.hints++;
     this.drawHint(hint.crate, hint.dir);
     tone({ freq: 660, toFreq: 990, duration: 0.09, type: 'triangle', volume: 0.05 });
   }
@@ -350,6 +393,13 @@ export class GameScene extends Phaser.Scene {
     this.stopThinking();
     this.queue = [];
     const moves = this.puzzle.moves;
+    if (this.dailyLevel) {
+      const { par } = this.dailyLevel;
+      unlock('crates.first');
+      if (moves <= par && !this.hinted) unlock('crates.par');
+      this.celebrate(moves <= par ? 'PAR! PERFECT' : 'SOLVED', moves <= par ? NEON.yellow : NEON.green);
+      return;
+    }
     if (this.custom) {
       // A custom level keeps its own best and nothing else: no score, no play counted, no trophies.
       const { bests, improved } = recordCustomSolve(this.customBests, this.custom.id, moves);
@@ -387,13 +437,28 @@ export class GameScene extends Phaser.Scene {
 
   /** On to the next level, or, after the last one, the summary on the shared game-over screen. A custom level goes back to the level select. */
   private next(): void {
+    if (this.dailyLevel) {
+      const { moves } = this.puzzle;
+      endRun(this, {
+        gameId: GAME_ID,
+        score: dailyScore(moves, this.dailyLevel.par, this.hints),
+        // The best score is the total of the fifteen levels, which one level's points are no part of.
+        ownScore: true,
+        note: `${moves} MOVES   PAR ${this.dailyLevel.par}${this.hints ? `   ${this.hints} HINT${this.hints > 1 ? 'S' : ''}` : ''}`,
+        ...dailyOutcome(this.daily),
+      });
+      return;
+    }
     if (this.custom) {
       fadeToScene(this, SELECT_SCENE, { custom: true });
       return;
     }
     if (this.index + 1 < LEVELS.length) {
       fadeOutScene(this);
-      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart({ level: this.index + 1 }));
+      this.cameras.main.once('camerafadeoutcomplete', () => {
+        markRunStart();
+        this.scene.restart({ level: this.index + 1 });
+      });
       return;
     }
     const p = this.progress;
@@ -454,7 +519,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (announce && look === 'stuck') {
       this.time.delayedCall(STEP_MS, () => tone({ freq: 140, toFreq: 70, duration: 0.22, type: 'sawtooth', volume: 0.05 }));
-      showBanner(this, isTouchDevice() ? 'STUCK  TAP UNDO' : 'STUCK  UNDO Z', NEON.pink, HEIGHT / 2);
+      showBanner(this, isTouchDevice() ? 'STUCK  TAP UNDO' : `STUCK  UNDO ${ownHelp(GAME_ID, EXTRA_CONTROLS).key('undo', 'Z').toUpperCase()}`, NEON.pink, HEIGHT / 2);
     }
     if (announce && home) {
       this.time.delayedCall(STEP_MS, () => {
@@ -551,15 +616,20 @@ export class GameScene extends Phaser.Scene {
 
   private makeHud(): void {
     const def = this.custom ? { name: 'Pasted', par: 0 } : LEVELS[this.index];
-    this.add.text(40, 20, this.custom ? 'CUSTOM LEVEL' : `LEVEL ${this.index + 1} / ${LEVELS.length}`, HUD_LABEL_STYLE);
-    this.add.text(40, 36, def.name.toUpperCase(), { ...HUD_STYLE, fontSize: '14px', color: hex(NEON.orange) });
+    if (this.daily) dailyHudLabel(this, 40, 20, GAME_ID, this.daily);
+    else {
+      this.add.text(40, 20, this.custom ? 'CUSTOM LEVEL' : `LEVEL ${this.index + 1} / ${LEVELS.length}`, HUD_LABEL_STYLE);
+      this.add.text(40, 36, def.name.toUpperCase(), { ...HUD_STYLE, fontSize: '14px', color: hex(NEON.orange) });
+    }
     this.add.text(330, 20, 'MOVES', HUD_LABEL_STYLE);
     this.movesText = this.add.text(330, 36, '0', HUD_STYLE);
     this.add.text(450, 20, 'PUSHES', HUD_LABEL_STYLE);
     this.pushesText = this.add.text(450, 36, '0', HUD_STYLE);
-    this.add.text(WIDTH - 150, 20, this.custom ? 'NO PAR' : `PAR ${def.par}`, HUD_LABEL_STYLE);
+    this.add.text(WIDTH - 150, 20, this.custom ? 'NO PAR' : this.dailyLevel ? 'PAR' : `PAR ${def.par}`, HUD_LABEL_STYLE);
     this.bestText = this.add.text(WIDTH - 150, 36, '', HUD_STYLE);
-    const help = isTouchDevice() ? 'SWIPE TO MOVE' : `UNDO Z / BACKSPACE    HINT H    RESTART R    PAUSE ${keyLabel('pause')}`;
+    const own = ownHelp(GAME_ID, EXTRA_CONTROLS);
+    const keys = `UNDO ${own.key('undo', 'Z / BACKSPACE')}    HINT ${own.key('hint', 'H')}    RESTART ${own.key('restart', 'R')}`.toUpperCase();
+    const help = isTouchDevice() ? 'SWIPE TO MOVE' : `${keys}    PAUSE ${keyLabel('pause')}`;
     this.add.text(WIDTH / 2, HEIGHT - 30, help, HUD_LABEL_STYLE).setOrigin(0.5);
     this.thinkingText = this.add.text(WIDTH / 2, BOARD.y - 16, 'THINKING...', { ...HUD_LABEL_STYLE, color: hex(NEON.yellow) }).setOrigin(0.5).setVisible(false);
   }
@@ -567,6 +637,10 @@ export class GameScene extends Phaser.Scene {
   private refreshHud(): void {
     this.movesText.setText(String(this.puzzle.moves));
     this.pushesText.setText(String(this.puzzle.pushes));
+    if (this.dailyLevel) {
+      this.bestText.setText(String(this.dailyLevel.par));
+      return;
+    }
     const best = this.custom ? this.customBests[this.custom.id] : this.progress[LEVELS[this.index].name];
     this.bestText.setText(best === undefined ? 'BEST -' : `BEST ${best}`);
   }

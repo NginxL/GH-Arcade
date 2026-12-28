@@ -1,6 +1,7 @@
 import type { GameEntry } from '../../games/registry';
 import { modeQuery } from '../../shared/modes';
-import { DAILY_MODE_LABEL } from '../../shared/rng';
+import { DAILY_MODE_LABEL, dayNumber } from '../../shared/rng';
+import { isRecord, STORAGE_PREFIX } from '../../shared/storage';
 
 /**
  * The decisions behind the hub's game cards: their order, which one was played last, where a card
@@ -74,6 +75,30 @@ export function lastPlayedSlug(games: GameEntry[], statsFor: StatsFor): string |
   return best?.slug ?? null;
 }
 
+/** True for a saved board its game would offer on CONTINUE: a normal one, or today's daily (a daily of another day is dropped). */
+export function boardWaiting(saved: unknown, today: string): boolean {
+  return isRecord(saved) && (saved.day === 0 || saved.day === dayNumber(today));
+}
+
+/**
+ * True when another tab's change to `key` can show on the hub: a full clear (`null`), the trophies and
+ * stats, any game's daily record, or an unfinished board that starts or stops waiting. Boards are saved
+ * on every move, so the moves in between must not redraw the cards.
+ */
+export function shouldRenderForStorage(
+  key: string | null,
+  unfinishedKeys: readonly string[],
+  waiting: (storageKey: string) => boolean,
+  wasWaiting: ReadonlyMap<string, boolean>,
+): boolean {
+  if (key === null) return true;
+  if (!key.startsWith(STORAGE_PREFIX)) return false;
+  const shortKey = key.slice(STORAGE_PREFIX.length);
+  if (shortKey === 'trophies' || shortKey.endsWith(':daily')) return true;
+  if (unfinishedKeys.includes(shortKey)) return waiting(shortKey) !== (wasWaiting.get(shortKey) ?? false);
+  return false;
+}
+
 /**
  * Where a card links to. The link is relative, so it works under any base path (dev server and
  * GitHub Pages). While today's daily challenge is waiting, the card opens the game's menu on DAILY.
@@ -82,9 +107,19 @@ export function cardHref(slug: string, dailyWaiting: boolean): string {
   return `games/${encodeURIComponent(slug)}/${dailyWaiting ? modeQuery(DAILY_MODE_LABEL) : ''}`;
 }
 
-/** The remembered tag filter, or null ("All") for a tag no game has any more or anything unexpected. */
-export function validTag(saved: unknown, games: GameEntry[]): string | null {
-  return typeof saved === 'string' && games.some((g) => g.tags.includes(saved)) ? saved : null;
+/** The filter for games not played yet, saved beside the tags. No tag has a space in front. */
+export const NOT_PLAYED = ' not-played';
+
+/** The remembered filters. Tags no game has any more are dropped, and so is anything unexpected. The hub used to save one tag, or null for "All". */
+export function validFilters(saved: unknown, games: GameEntry[]): string[] {
+  const list: unknown[] = Array.isArray(saved) ? saved : [saved];
+  const known = new Set([NOT_PLAYED, ...games.flatMap((g) => g.tags)]);
+  return [...new Set(list.filter((f): f is string => typeof f === 'string' && known.has(f)))];
+}
+
+/** True for a game that every chosen filter lets through; none chosen is "All". */
+export function passesFilters(game: GameEntry, filters: readonly string[], unplayed: readonly string[]): boolean {
+  return filters.every((f) => (f === NOT_PLAYED ? unplayed.includes(game.slug) : game.tags.includes(f)));
 }
 
 /** The remembered order, or registry order for anything unexpected. */

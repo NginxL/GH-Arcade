@@ -18,30 +18,25 @@ export interface Solution {
 }
 
 interface Node {
-  state: State;
   cost: number;
-  pushes: number;
   parent: string | null;
-  /** The push that led here: where the robot stood and which way it pushed. */
-  via?: { from: number; dir: Dir };
 }
 
 const OPPOSITE: Record<Dir, Dir> = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
-/** Distances (and the step taken into each cell) for the robot walking around the crates. */
-function walk(level: Level, state: State): { dist: Int32Array; came: (Dir | null)[] } {
+/** Distances (and, when asked, the step taken into each cell) for the robot walking around the crates. */
+function walk(level: Level, player: number, blocked: ReadonlySet<number>, withCame = false): { dist: Int32Array; came: (Dir | null)[] | null } {
   const dist = new Int32Array(level.walls.length).fill(-1);
-  const came: (Dir | null)[] = new Array<Dir | null>(level.walls.length).fill(null);
-  const blocked = new Set(state.crates);
-  dist[state.player] = 0;
-  const queue = [state.player];
+  const came = withCame ? new Array<Dir | null>(level.walls.length).fill(null) : null;
+  dist[player] = 0;
+  const queue = [player];
   for (let head = 0; head < queue.length; head++) {
     const c = queue[head];
     for (const d of DIRS) {
       const n = step(level, c, d);
       if (n === -1 || level.walls[n] || blocked.has(n) || dist[n] !== -1) continue;
       dist[n] = dist[c] + 1;
-      came[n] = d;
+      if (came) came[n] = d;
       queue.push(n);
     }
   }
@@ -66,7 +61,12 @@ function frozenSquare(level: Level, crates: Set<number>, cell: number): boolean 
   return false;
 }
 
-const keyOf = (s: State) => `${s.player}:${s.crates.join(',')}`;
+const keyOf = (player: number, crates: readonly number[]) => `${player}:${crates.join(',')}`;
+
+function stateOf(key: string): State {
+  const [player, crates] = key.split(':');
+  return { player: Number(player), crates: crates ? crates.split(',').map(Number) : [] };
+}
 
 /** A minimal binary heap of [cost, key]. */
 class Heap {
@@ -125,13 +125,13 @@ export interface SearchRun {
   run(pause?: () => boolean): Search | null;
 }
 
-/** Searches for the fewest-moves solution from `start`, looking at no more than `limit` states. */
-export function search(level: Level, start: State = level.start, limit = 2_000_000): Search {
-  return beginSearch(level, start, limit).run()!;
+/** Searches for the fewest-moves solution from `start`, looking at no more than `limit` states and storing no more than `nodeLimit` nodes. */
+export function search(level: Level, start: State = level.start, limit = 2_000_000, nodeLimit = 4_000_000): Search {
+  return beginSearch(level, start, limit, nodeLimit).run()!;
 }
 
 /** Sets up the search that `search` runs in one go. */
-export function beginSearch(level: Level, start: State = level.start, limit = 2_000_000): SearchRun {
+export function beginSearch(level: Level, start: State = level.start, limit = 2_000_000, nodeLimit = 4_000_000): SearchRun {
   const live = liveCells(level);
   // A crate already where it can never reach a target, or locked in a block, settles it at once.
   const placed = new Set(start.crates);
@@ -139,8 +139,8 @@ export function beginSearch(level: Level, start: State = level.start, limit = 2_
   const nodes = new Map<string, Node>();
   const done = new Set<string>();
   const heap = new Heap();
-  const startKey = keyOf(start);
-  nodes.set(startKey, { state: start, cost: 0, pushes: 0, parent: null });
+  const startKey = keyOf(start.player, start.crates);
+  nodes.set(startKey, { cost: 0, parent: null });
   heap.push([0, startKey]);
   let result: Search | null = null;
 
@@ -151,26 +151,31 @@ export function beginSearch(level: Level, start: State = level.start, limit = 2_
       const node = nodes.get(key)!;
       if (cost > node.cost) continue;
       done.add(key);
-      if (isSolved(level, node.state)) return (result = { status: 'solved', solution: { moves: cost, pushes: node.pushes, path: rebuild(level, nodes, key) } });
+      const state = stateOf(key);
+      if (isSolved(level, state)) {
+        const { pushes, path } = rebuild(level, nodes, key);
+        return (result = { status: 'solved', solution: { moves: cost, pushes, path } });
+      }
       if (done.size > limit) return (result = { status: 'limit' });
 
-      const { dist } = walk(level, node.state);
-      const crates = new Set(node.state.crates);
-      for (const crate of node.state.crates) {
+      const crates = new Set(state.crates);
+      const { dist } = walk(level, state.player, crates);
+      for (const crate of state.crates) {
         for (const d of DIRS) {
           const stand = step(level, crate, OPPOSITE[d]);
           const dest = step(level, crate, d);
           if (stand === -1 || dist[stand] < 0 || dest === -1 || level.walls[dest] || crates.has(dest) || !live[dest]) continue;
-          const moved = new Set(crates);
-          moved.delete(crate);
-          moved.add(dest);
-          if (frozenSquare(level, moved, dest)) continue;
-          const next: State = { player: crate, crates: [...moved].sort((a, b) => a - b) };
-          const nextKey = keyOf(next);
+          crates.delete(crate);
+          crates.add(dest);
+          const nextKey = frozenSquare(level, crates, dest) ? null : keyOf(crate, [...crates].sort((a, b) => a - b));
+          crates.delete(dest);
+          crates.add(crate);
+          if (nextKey === null) continue;
           const nextCost = cost + dist[stand] + 1;
           const known = nodes.get(nextKey);
           if (done.has(nextKey) || (known && known.cost <= nextCost)) continue;
-          nodes.set(nextKey, { state: next, cost: nextCost, pushes: node.pushes + 1, parent: key, via: { from: stand, dir: d } });
+          if (!known && nodes.size >= nodeLimit) return (result = { status: 'limit' });
+          nodes.set(nextKey, { cost: nextCost, parent: key });
           heap.push([nextCost, nextKey]);
         }
       }
@@ -209,22 +214,26 @@ export function hintFromPath(level: Level, state: State, path: readonly Dir[]): 
 }
 
 /** Turns the chain of pushes ending at `key` back into single moves. */
-function rebuild(level: Level, nodes: Map<string, Node>, key: string): Dir[] {
-  const chain: Node[] = [];
-  for (let k: string | null = key; k !== null; k = nodes.get(k)!.parent) chain.push(nodes.get(k)!);
+function rebuild(level: Level, nodes: Map<string, Node>, key: string): { pushes: number; path: Dir[] } {
+  const chain: State[] = [];
+  for (let k: string | null = key; k !== null; k = nodes.get(k)!.parent) chain.push(stateOf(k));
   chain.reverse();
   const path: Dir[] = [];
   for (let i = 1; i < chain.length; i++) {
-    const before = chain[i - 1].state;
-    const { from, dir } = chain[i].via!;
-    const { came } = walk(level, before);
+    const before = chain[i - 1];
+    const after = chain[i];
+    const crate = after.player;
+    const dest = after.crates.find((c) => !before.crates.includes(c))!;
+    const dir = DIRS.find((d) => step(level, crate, d) === dest)!;
+    const from = step(level, crate, OPPOSITE[dir]);
+    const { came } = walk(level, before.player, new Set(before.crates), true);
     const steps: Dir[] = [];
     for (let c = from; c !== before.player; ) {
-      const d = came[c]!;
+      const d = came![c]!;
       steps.push(d);
       c = step(level, c, OPPOSITE[d]);
     }
     path.push(...steps.reverse(), dir);
   }
-  return path;
+  return { pushes: chain.length - 1, path };
 }

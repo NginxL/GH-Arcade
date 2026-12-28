@@ -104,7 +104,7 @@ export const CUSTOM_LEVEL_KEY = 'breakout:custom-level';
 
 /**
  * The saved shape of a grid: its bricks only, as `"<row>:<col>": hits`. An object of numbers, so the
- * arcade's backups carry it, and a merge of two devices keeps the tougher brick of each cell.
+ * arcade's backups carry it; a merge keeps the level drawn on this device.
  */
 export function gridToSaved(grid: Grid): Record<string, number> {
   const saved: Record<string, number> = {};
@@ -144,4 +144,58 @@ export function loadCustomGrid(): Grid {
 /** Saves the player's level. False when the browser refuses. */
 export function saveCustomGrid(grid: Grid): boolean {
   return saveJSON(CUSTOM_LEVEL_KEY, gridToSaved(grid));
+}
+
+/** The query parameter that carries a shared level code, as in "?level=<code>". */
+export const LEVEL_PARAM = 'level';
+const CODE_LENGTH = MAX_ROWS * COLS;
+const CODE = new RegExp(`^[0-${MAX_HP}]{${CODE_LENGTH}}$`);
+
+/** A grid as an 80-digit level code, using 0 for empty cells and 1 to MAX_HP for bricks. */
+export function gridToCode(grid: Grid): string {
+  return gridToLayout(grid).join('').replace(/\./g, '0');
+}
+
+export type LevelCodeResult = { ok: true; grid: Grid } | { ok: false; reason: string };
+
+/** Reads an 80-digit level code strictly, checking its length, digits and layoutProblem. */
+export function parseLevelCode(raw: unknown): LevelCodeResult {
+  if (typeof raw !== 'string') return { ok: false, reason: 'level code must be text' };
+  if (raw.length !== CODE_LENGTH) return { ok: false, reason: `level code must be ${CODE_LENGTH} digits` };
+  if (!CODE.test(raw)) return { ok: false, reason: `level code must use only digits 0 to ${MAX_HP}` };
+  const layout: string[] = [];
+  for (let r = 0; r < MAX_ROWS; r++) layout.push(raw.slice(r * COLS, (r + 1) * COLS).replace(/0/g, '.'));
+  const problem = layoutProblem(layout);
+  if (problem) return { ok: false, reason: problem };
+  return { ok: true, grid: layout.map((row) => [...row].map((ch) => (ch === '.' ? 0 : Number(ch)))) };
+}
+
+/** The query string that opens a shared level code, e.g. "?level=...". */
+export function levelQuery(code: string): string {
+  return `?${LEVEL_PARAM}=${code}`;
+}
+
+/** The shared level in a page address's query string, or null when no level parameter is present. */
+export function linkedLevel(search: string): LevelCodeResult | null {
+  let raw: string | null;
+  try {
+    raw = new URLSearchParams(search).get(LEVEL_PARAM);
+  } catch {
+    return null;
+  }
+  return raw === null ? null : parseLevelCode(raw);
+}
+
+/** A page address's query without its level parameter, keeping anything else. */
+export function withoutLevel(search: string): string {
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(search);
+  } catch {
+    return search;
+  }
+  if (!params.has(LEVEL_PARAM)) return search;
+  params.delete(LEVEL_PARAM);
+  const rest = params.toString();
+  return rest ? `?${rest}` : '';
 }

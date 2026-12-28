@@ -1,5 +1,5 @@
+import { bestRecords } from '../../shared/best-times';
 import type { ModeName } from './config';
-import { isRecord, loadJSON, savedNumber, saveJSON } from '../../shared/storage';
 
 /**
  * Best score per mode. The arcade keeps one best score per game (shown on the hub, the menu and the
@@ -11,28 +11,24 @@ export type ModeBests = Record<ModeName, number>;
 
 /** Listed in trophies.ts as a BEST_KEY and a SAVE_KEY, so it is reset and backed up with the other bests. */
 export const MODE_BEST_KEY = 'echo:mode-best';
+const best = bestRecords(MODE_BEST_KEY, ['classic', 'blitz'] as const, 'higher');
 
 /** Reads a saved value, keeping only well-formed scores, so stale or hand-edited data cannot throw. */
-export function parseBests(raw: unknown): ModeBests {
-  const data = isRecord(raw) ? raw : {};
-  return { classic: savedNumber(data.classic), blitz: savedNumber(data.blitz) };
+export const { parse: parseBests, load: loadBests } = best;
+
+/** The best to show for a mode: its own, or the arcade's until it has one. */
+export function shownBest(bests: ModeBests, mode: ModeName, arcadeBest: number): number {
+  return bests[mode] || arcadeBest;
 }
 
-/** The bests after a run in `mode` scored `score`, and whether that run set a new one. */
-export function withScore(bests: ModeBests, mode: ModeName, score: number): { bests: ModeBests; isBest: boolean } {
-  const isBest = score > bests[mode];
-  return { bests: isBest ? { ...bests, [mode]: score } : bests, isBest };
-}
-
-export function loadBests(): ModeBests {
-  return parseBests(loadJSON<unknown>(MODE_BEST_KEY, {}));
-}
-
-/** Saves the run's score if it beats the mode's best. Returns true for a new best. */
-export function recordModeScore(mode: ModeName, score: number): boolean {
-  const { bests, isBest } = withScore(loadBests(), mode, score);
-  if (isBest) saveJSON(MODE_BEST_KEY, bests);
-  return isBest;
+/**
+ * Saves the run's score if it beats the mode's best, and returns whether to call that a new best.
+ * Bests per mode came later than the arcade's best score (`arcadeBest`, from before this run), so
+ * the first one kept for a mode is only called new when it beats that as well.
+ */
+export function recordModeScore(mode: ModeName, score: number, arcadeBest: number): boolean {
+  const had = loadBests()[mode];
+  return best.save(mode, score) && (had > 0 || score > arcadeBest);
 }
 
 /** The end screen's detail line: the mode (flagged when the run set its best), the round reached and any perfect rounds. */

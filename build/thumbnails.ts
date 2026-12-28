@@ -20,3 +20,8 @@ export function thumbnailVersions(games: { thumbnail?: string }[], publicDir: st
   }
   return versions;
 }
+
+/** The integrity value of a built file, as `integrity` attributes and the service worker's file list write it. */
+export function fileIntegrity(file: string): string {
+  return `sha256-${createHash('sha256').update(readFileSync(file)).digest('base64')}`;
+}

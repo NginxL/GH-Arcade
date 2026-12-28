@@ -100,4 +100,16 @@ describe('gameToSaved and gameFromSaved', () => {
     }
     expect(gameFromSaved({ ...gameToSaved(gameOn('hard', 1)), ...a }, TODAY)).toBeNull();
   });
+
+  it('still loads a save string written in the existing format', () => {
+    const raw =
+      '{"v":1,"d":0,"day":0,"t":5,"p0":3,"f0":1,"x0":0,"p1":0,"f1":0,"x1":1,"p2":0,"f2":0,"x2":0,"p3":0,"f3":0,"x3":0,"p4":0,"f4":0,"x4":0,"sum":2991079816}';
+    const back = gameFromSaved(JSON.parse(raw), TODAY);
+    expect(back).not.toBeNull();
+    expect(back!.difficulty).toBe('easy');
+    expect(back!.day).toBeNull();
+    expect(back!.elapsedMs).toBe(5);
+    expect(back!.picture.slice(0, 5)).toEqual([FILLED, FILLED, BLANK, BLANK, BLANK]);
+    expect(back!.cells.slice(0, 6)).toEqual([FILLED, BLANK, BLANK, BLANK, BLANK, MARKED]);
+  });
 });

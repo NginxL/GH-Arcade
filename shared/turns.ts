@@ -24,7 +24,10 @@ export interface Turn {
 
 export const TURNS_MODE_LABEL = 'TURNS';
 
-/** The data that starts a match of turns, from the menu, a rematch or the pause menu's RESTART. */
+/**
+ * The data that starts a match of turns, from the menu or a rematch. The pause menu's RESTART starts
+ * the current turn again instead: in player 2's turn, player 1's score is kept.
+ */
 export const TURNS_START: TurnData = { turns: true };
 
 type Mode = { label: string; data: object };
@@ -52,6 +55,11 @@ export function turnFrom(data: unknown): Turn | null {
   return d.turn === 2 ? { player: 2, toBeat: cleanScore(d.firstScore) } : { player: 1 };
 }
 
+/** Whether scene data may start a daily challenge: never in a turn run, whatever else the data says. */
+export function dailyAllowed(data: unknown): boolean {
+  return turnFrom(data) === null;
+}
+
 /** The data that starts player 2's run after player 1 scored `firstScore`, on top of the scene's restart data. */
 export function secondTurnData(restartData: object, firstScore: number): TurnData {
   return { ...restartData, turns: true, turn: 2, firstScore: cleanScore(firstScore) };
@@ -76,16 +84,22 @@ export function turnsResult(first: number, second: number): TurnsResult {
   };
 }
 
+/** The score-to-beat line shared by turns and shared challenge links. */
+export function beatLine(score: number): string {
+  return `BEAT ${score.toLocaleString()}`;
+}
+
 /** The HUD line that says whose run it is, and under it the score to beat once there is one. */
 export function turnHudLines(turn: Turn): string[] {
-  return turn.toBeat === undefined ? [`PLAYER ${turn.player}`] : [`PLAYER ${turn.player}`, `BEAT ${turn.toBeat.toLocaleString()}`];
+  return turn.toBeat === undefined ? [`PLAYER ${turn.player}`] : [`PLAYER ${turn.player}`, beatLine(turn.toBeat)];
 }
 
 /**
  * Whether the run being played is a turn run. The menu sets it when a mode is picked and clears it
  * whenever it is shown, and the trophy functions (unlock, reach and addCounter in
  * shared/achievements.ts) check it: a turn run earns no trophy and adds to no running total, as it
- * sets no high score and no daily result.
+ * sets no high score and no daily result. The finished match is not a turn run (see endTurn in
+ * shared/scenes.ts): it counts as one play of the game and of the arcade.
  */
 let turnRun = false;
 

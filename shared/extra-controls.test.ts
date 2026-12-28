@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GAMES } from '../games/registry';
-import { extraButtonUses, extraKeyUses, extraUsesText, GAME_EXTRAS, type GameExtras, keyCodeOf } from './extra-controls';
+import { extraButtonUses, extraKeyUses, extraUsesText, GAME_EXTRAS, type GameExtras, keyCodeOf, keyNames } from './extra-controls';
+import { resetSettings, updateSettings } from './settings';
 
 const EXTRAS: GameExtras[] = [
-  { game: 'Neon Pinball', controls: { flipL: { label: 'Left flipper', keys: ['Z'], buttons: [4, 6] } } },
-  { game: 'Neon Stack', controls: { hold: { label: 'Hold', keys: ['C', 'SHIFT'], buttons: [3, 4, 5] }, drop: { label: 'Hard drop', keys: ['SPACE'], buttons: [12] } } },
+  { slug: 'pinball', game: 'Neon Pinball', controls: { flipL: { label: 'Left flipper', keys: ['Z'], buttons: [4, 6] } } },
+  { slug: 'stack', game: 'Neon Stack', controls: { hold: { label: 'Hold', keys: ['C', 'SHIFT'], buttons: [3, 4, 5] }, drop: { label: 'Hard drop', keys: ['SPACE'], buttons: [12] } } },
 ];
 
 describe('keyCodeOf', () => {
@@ -31,6 +32,18 @@ describe('extra control uses', () => {
       { game: 'Neon Stack', control: 'Hold' },
     ]);
     expect(extraButtonUses(9, EXTRAS)).toEqual([]);
+  });
+
+  it('goes by the keys and buttons the player has chosen', () => {
+    updateSettings({ ownKeys: { stack: { hold: { code: 75, label: 'K' } } }, ownButtons: { stack: { hold: { button: 11 } } } });
+    expect(extraKeyUses(67, EXTRAS)).toEqual([]);
+    expect(extraKeyUses(75, EXTRAS)).toEqual([{ game: 'Neon Stack', control: 'Hold' }]);
+    expect(extraButtonUses(4, EXTRAS)).toEqual([{ game: 'Neon Pinball', control: 'Left flipper' }]);
+    resetSettings();
+  });
+
+  it('names default keys as the settings do', () => {
+    expect(keyNames(['UP', 'X', 'SHIFT', 'FORWARD_SLASH', 'BACKSPACE'])).toBe('↑ / X / Shift / / / Backspace');
   });
 
   it('words the list for a note', () => {

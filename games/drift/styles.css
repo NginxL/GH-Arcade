@@ -1,0 +1,185 @@
+/*
+  Instrument-panel look: amber and rust readouts on a near-black hull, the way industrial mining
+  equipment labels itself. The numerals are the only loud element; everything else stays out of
+  the play space.
+*/
+:root {
+  --shell-accent: #f2c14e;
+  --void: #05070b;
+  --hull: #d8d4cb;
+  --ore: #f2c14e;
+  --rust: #e0725a;
+  --steel: #93a1b0;
+  --edge: clamp(1rem, 4vw, 3rem);
+  --numerals: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+}
+
+#stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#stage.aiming { cursor: crosshair; }
+
+#hud {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 1.25rem var(--edge) calc(1.25rem + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 1rem;
+  pointer-events: none;
+}
+
+#hud[hidden] { display: none; }
+
+.readout {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4ch;
+}
+
+.hud-center { display: grid; gap: 0.45rem; }
+.hud-center .readout { justify-content: center; }
+#muted { text-align: center; }
+#muted[hidden] { display: none; }
+#hud > .readout:last-child { justify-self: end; }
+
+.readout-value {
+  font-family: var(--numerals);
+  font-size: clamp(1.75rem, 6vw, 3.25rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--hull);
+  transition: color 180ms linear;
+}
+
+.readout-unit { font-size: 0.8rem; color: var(--steel); }
+
+#ore-value, #drill-value.good { color: var(--ore); }
+#drill-value { color: var(--steel); }
+#drill-value.poor, #hud.critical #hull-value { color: var(--rust); }
+
+.gauge { width: 7rem; height: 3px; background: rgb(92 106 120 / 0.35); }
+
+.gauge i {
+  display: block;
+  height: 100%;
+  background: var(--ore);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+/* Below the back link. */
+#build {
+  position: absolute;
+  top: 3.5rem;
+  left: 1rem;
+  font: 0.75rem/1.6 var(--numerals);
+  color: var(--steel);
+  pointer-events: none;
+}
+
+#build .n { color: var(--ore); }
+
+#brake {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(6rem + env(safe-area-inset-bottom));
+  /* The arcade's button size setting, 1 at the default. */
+  padding: calc(1.1rem * var(--scale, 1)) calc(1.4rem * var(--scale, 1));
+  font-size: calc(13px * var(--scale, 1));
+  touch-action: none;
+}
+
+/* Where a finger went down to steer or aim (player-input.ts). */
+.stick-ring {
+  position: fixed;
+  translate: -50% -50%;
+  border: 1px solid var(--steel);
+  border-radius: 50%;
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* Left-handed layout: the aim stick, and the brake with it, is on the left. */
+#brake.mirrored { right: auto; left: var(--edge); }
+
+/* The menu, the upgrade draft, the pause and the end of a run (ui/panel.ts). */
+#panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 1rem;
+  padding: 4rem clamp(1.25rem, 8vw, 6rem);
+  overflow-y: auto;
+  touch-action: pan-y pinch-zoom;
+  background: linear-gradient(90deg, rgb(5 7 11 / 0.94), rgb(5 7 11 / 0.6));
+}
+
+#panel[hidden] { display: none; }
+
+.panel-title {
+  margin: 0;
+  font: 500 clamp(2rem, 7vw, 4rem)/1.05 var(--numerals);
+  letter-spacing: -0.03em;
+  color: var(--hull);
+}
+
+.panel-line { margin: 0; max-width: 46ch; line-height: 1.55; color: var(--steel); }
+
+.panel-items {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+}
+
+.panel-item {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 12rem;
+  padding: 0.7rem 1.2rem;
+  border: 1px solid rgb(147 161 176 / 0.5);
+  background: rgb(5 7 11 / 0.7);
+  color: var(--hull);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.panel-item:hover, .panel-item:focus { border-color: var(--ore); outline: 1px solid var(--ore); }
+.panel-item:first-child .panel-label, .cards .panel-label { color: var(--ore); }
+
+.grid .panel-items { display: grid; grid-template-columns: repeat(2, minmax(0, 15rem)); align-items: stretch; }
+.grid .panel-item { min-width: 0; }
+
+.cards.cards { align-items: center; background: rgb(5 7 11 / 0.72); }
+.cards .panel-title { font-size: clamp(1.4rem, 4vw, 2rem); }
+.cards .panel-items { flex-flow: row wrap; justify-content: center; align-items: stretch; gap: 1rem; }
+.cards .panel-item { width: min(17rem, 84vw); align-content: start; padding: 1.1rem 1.2rem; }
+.cards .panel-label { font: 1.15rem var(--numerals); }
+.panel-note { font: 0.75rem var(--numerals); color: var(--steel); white-space: pre; }
+.panel-detail { line-height: 1.4; }
+
+@media (max-height: 480px) {
+  #panel { gap: 0.5rem; padding-block: 3.25rem 1rem; }
+  .list .panel-items { flex-flow: row wrap; }
+  .grid .panel-items { grid-template-columns: repeat(3, minmax(0, 13rem)); }
+  .list .panel-item { min-width: 0; }
+  .panel-title { font-size: 1.6rem; }
+  .cards .panel-items { flex-wrap: nowrap; }
+  .cards .panel-item { width: min(14rem, 29vw); padding: 0.8rem 0.9rem; }
+  #brake { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .readout-value { transition: none; }
+}

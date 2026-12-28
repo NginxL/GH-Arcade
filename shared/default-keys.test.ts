@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KEYS, keyCodeOf, keyCodesOf, PLAYER_KEYS } from './default-keys';
-import { DEFAULT_KEY_CODES, REBINDABLE } from './settings';
+import { DEFAULT_KEY_CODES, DEFAULT_KEY_LABELS, DEFAULT_SEAT_KEY_LABELS, REBINDABLE } from './settings';
 
 describe('default keys', () => {
   it('give the settings the keyCodes of the keys the controls bind', () => {
@@ -14,6 +14,23 @@ describe('default keys', () => {
       alt: [16, 88],
       pause: [80, 27],
       mute: [77],
+    });
+  });
+
+  it('give the settings the labels of the keys the controls bind', () => {
+    expect(DEFAULT_KEY_LABELS).toEqual({
+      left: '← / A',
+      right: '→ / D',
+      up: '↑ / W',
+      down: '↓ / S',
+      action: 'Space / Enter',
+      alt: 'Shift / X',
+      pause: 'P / Esc',
+      mute: 'M',
+    });
+    expect(DEFAULT_SEAT_KEY_LABELS).toEqual({
+      1: { left: 'A', right: 'D', up: 'W', down: 'S', action: 'Space', alt: 'Shift' },
+      2: { left: '←', right: '→', up: '↑', down: '↓', action: 'Enter', alt: 'Ctrl' },
     });
   });
 

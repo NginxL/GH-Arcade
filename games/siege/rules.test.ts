@@ -28,6 +28,7 @@ import {
   WIDTH,
 } from './config';
 import {
+  aimTarget,
   type AlienCore,
   alienPoints,
   alienSpot,
@@ -45,7 +46,7 @@ import {
   hitShieldBetween,
   invasionLanded,
   lowestInColumn,
-  mothershipPoints,
+  mothershipCrossing,
   mothershipWait,
   moveCannon,
   moveMothership,
@@ -58,11 +59,13 @@ import {
   type Shield,
   shotHitsAlien,
   shotHitsMothership,
+  type Shot,
   shotsClash,
   spawnMothership,
   steerToward,
   stepFormation,
   stepInterval,
+  stepRemainder,
   waveClearBonus,
   waveStartDrop,
 } from './rules';
@@ -134,6 +137,39 @@ describe('cannons and their shots', () => {
     expect(shotsClash({ x: 100, y: 300 }, { x: 105, y: 311 })).toBe(true);
     expect(shotsClash({ x: 100, y: 300 }, { x: 106, y: 300 })).toBe(false);
     expect(shotsClash({ x: 100, y: 300 }, { x: 100, y: 312 })).toBe(false);
+  });
+
+  it('cancels every head-on shot, however slow the frames are', () => {
+    for (const fps of [20, 30, 60]) {
+      const dt = 1 / fps;
+      for (let gap = 40; gap < 240; gap++) {
+        const s: Shot = { x: 100, y: 500 };
+        const enemy: Shot = { x: 100, y: 500 - gap };
+        let met = false;
+        // In the scene's order: the player's shot moves and is tested, then the enemy's moves.
+        while (!met && s.y > 40) {
+          movePlayerShot(s, dt);
+          met = shotsClash(s, enemy);
+          enemy.fromY = enemy.y;
+          enemy.y += 260 * dt;
+        }
+        expect(met, `${fps} fps, ${gap} px apart`).toBe(true);
+      }
+    }
+  });
+
+  it('does not cancel against a shot it was already past', () => {
+    expect(shotsClash({ x: 100, y: 280, fromY: 300 }, { x: 100, y: 325, fromY: 315 })).toBe(false);
+  });
+
+  it('aims at any cannon still in play', () => {
+    const [one, two] = [{ active: true }, { active: true }];
+    expect(aimTarget([one, two], 0)).toBe(one);
+    expect(aimTarget([one, two], 0.99)).toBe(two);
+    one.active = false;
+    expect(aimTarget([one, two], 0)).toBe(two);
+    two.active = false;
+    expect(aimTarget([one, two], 0.5)).toBeUndefined();
   });
 });
 
@@ -296,21 +332,31 @@ describe('mothership', () => {
   });
 
   it('enters from a rolled side and flies to the other', () => {
-    expect(spawnMothership(scripted([0.49]))).toEqual({ x: -30, vx: MOTHERSHIP_SPEED });
-    expect(spawnMothership(scripted([0.5]))).toEqual({ x: WIDTH + 30, vx: -MOTHERSHIP_SPEED });
+    expect(spawnMothership(scripted([0.49, 0]))).toMatchObject({ x: -30, vx: MOTHERSHIP_SPEED });
+    expect(spawnMothership(scripted([0.5, 0]))).toMatchObject({ x: WIDTH + 30, vx: -MOTHERSHIP_SPEED });
   });
 
   it('crosses the field and then leaves', () => {
-    const m = spawnMothership(scripted([0]));
+    const m = spawnMothership(scripted([0, 0]));
     expect(moveMothership(m, 0.1)).toBe(false);
     expect(m.x).toBeCloseTo(-30 + MOTHERSHIP_SPEED * 0.1);
-    expect(moveMothership({ x: WIDTH + 39, vx: MOTHERSHIP_SPEED }, 0.1)).toBe(true);
-    expect(moveMothership({ x: -39, vx: -MOTHERSHIP_SPEED }, 0.1)).toBe(true);
+    expect(moveMothership({ x: WIDTH + 39, vx: MOTHERSHIP_SPEED, points: 50 }, 0.1)).toBe(true);
+    expect(moveMothership({ x: -39, vx: -MOTHERSHIP_SPEED, points: 50 }, 0.1)).toBe(true);
   });
 
-  it('pays a prize from the table with one roll', () => {
-    expect(mothershipPoints(scripted([0]))).toBe(MOTHERSHIP_POINTS[0]);
-    expect(mothershipPoints(scripted([0.99]))).toBe(MOTHERSHIP_POINTS[MOTHERSHIP_POINTS.length - 1]);
+  it('comes with a prize from the table', () => {
+    expect(spawnMothership(scripted([0, 0])).points).toBe(MOTHERSHIP_POINTS[0]);
+    expect(spawnMothership(scripted([0, 0.99])).points).toBe(MOTHERSHIP_POINTS[MOTHERSHIP_POINTS.length - 1]);
+  });
+
+  it('knows how long it still takes to leave', () => {
+    for (const side of [0, 0.5]) {
+      const m = spawnMothership(scripted([side, 0]));
+      const ms = mothershipCrossing(m);
+      expect(moveMothership(m, ms / 1000 - 0.01)).toBe(false);
+      expect(moveMothership(m, 0.02)).toBe(true);
+      expect(mothershipCrossing(m)).toBe(0);
+    }
   });
 });
 
@@ -442,5 +488,31 @@ describe('shields', () => {
     expect(sh.cells[2][4]).toBe(true);
     expect(eraseShieldBox(shields, { x: sh.x + 20, y: sh.y + 18, hw: 8, hh: 6 })).toBe(false);
     expect(eraseShieldBox(shields, { x: 5, y: 100, hw: 10, hh: 10 })).toBe(false);
+  });
+});
+
+describe('the march clock', () => {
+  /** The average time between steps over ten minutes of frames of `frameMs`. */
+  function average(interval: number, frameMs: number): number {
+    let timer = 0;
+    let steps = 0;
+    for (let t = 0; t < 600_000; t += frameMs) {
+      timer += frameMs;
+      if (timer < interval) continue;
+      timer = stepRemainder(timer, interval);
+      steps++;
+    }
+    return 600_000 / steps;
+  }
+
+  it.each([30, 60, 120, 144])('keeps its pace at %i Hz', (hz) => {
+    for (const [left, wave] of [[55, 1], [5, 1], [1, 1], [1, 4], [1, 8]]) {
+      const wanted = stepInterval(left, wave);
+      expect(Math.abs(average(wanted, 1000 / hz) / wanted - 1), `${left} left, wave ${wave}`).toBeLessThan(0.02);
+    }
+  });
+
+  it('does not make up the steps a long frame missed', () => {
+    expect(stepRemainder(5000, 70)).toBeLessThan(70);
   });
 });

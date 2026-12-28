@@ -1,16 +1,24 @@
-import { PAUSE_REQUEST_EVENT, PAUSE_STATE_EVENT } from './pause';
+import { isTouchDevice } from './device';
+import { givePageKeysBack } from './page-keys';
+import { PAUSE_REQUEST_EVENT, PAUSE_STATE_EVENT, type PauseState } from './pause-events';
 import { STORAGE_PREFIX } from './storage';
 import { toolbarStrip } from './toolbar-strip';
-import { isTouchDevice } from './touch';
 import { keepScreenAwake } from './wake-lock';
+import { letZoomOut } from './zoom-out';
+
+export { hideLoader, showBootError } from './loader';
 
 /**
  * Page-level controls around every game canvas (plain HTML, so they stay crisp and reachable on
  * any screen): a pause button for touch players, a fullscreen toggle, the loading indicator, and a
- * hint to turn phones sideways. It also keeps the screen awake while a run is in progress. `aspect` is the game's width divided by its height.
+ * hint to turn phones sideways. It also keeps the screen awake while a run is in progress. `aspect` is the game's width divided by its height;
+ * leave it out for a game that fills the window whatever its shape, which needs no room made and no hint.
+ * No Phaser here: the game is told and heard through the events in shared/pause-events.ts.
  */
-export function initGameChrome(aspect: number): void {
-  keepToolbarClear(aspect);
+export function initGameChrome(aspect?: number): void {
+  if (aspect !== undefined) keepToolbarClear(aspect);
+  givePageKeysBack();
+  letZoomOut();
 
   const bar = document.createElement('div');
   bar.className = 'game-toolbar';
@@ -22,7 +30,7 @@ export function initGameChrome(aspect: number): void {
     pause.blur(); // so Space in the game doesn't re-press the button
   });
   window.addEventListener(PAUSE_STATE_EVENT, (e) => {
-    const { paused, available } = (e as CustomEvent<{ paused: boolean; available: boolean }>).detail;
+    const { paused, available } = (e as CustomEvent<PauseState>).detail;
     pause.hidden = !available;
     pause.textContent = paused ? 'Resume' : 'Pause';
     pause.setAttribute('aria-label', paused ? 'Resume the game' : 'Pause the game');
@@ -53,7 +61,7 @@ export function initGameChrome(aspect: number): void {
   }
   document.body.append(bar);
 
-  if (isTouchDevice()) initRotateHint();
+  if (aspect !== undefined && isTouchDevice()) initRotateHint();
 }
 
 /** Moves the game down a little in windows where the page buttons would otherwise cover its corners. */
@@ -65,34 +73,6 @@ function keepToolbarClear(aspect: number): void {
   };
   apply();
   window.addEventListener('resize', apply);
-}
-
-/** Removes the static "loading" placeholder once the game has drawn its first frame. */
-export function hideLoader(): void {
-  document.querySelector('.game-loading')?.remove();
-}
-
-/**
- * Replaces the loading placeholder with a short failure message and a way back to the hub.
- * Does nothing once the game has drawn its first frame (the placeholder is gone by then).
- */
-export function showBootError(): void {
-  const loader = document.querySelector<HTMLElement>('.game-loading');
-  if (!loader || loader.classList.contains('failed')) return;
-  loader.classList.add('failed');
-  loader.removeAttribute('aria-hidden');
-  loader.setAttribute('role', 'alert');
-  const box = document.createElement('div');
-  const message = document.createElement('p');
-  message.textContent = "THIS GAME COULDN'T START";
-  const hint = document.createElement('p');
-  hint.className = 'game-loading-hint';
-  hint.textContent = 'Try reloading the page.';
-  const link = document.createElement('a');
-  link.href = '../../';
-  link.textContent = 'BACK TO THE ARCADE';
-  box.append(message, hint, link);
-  loader.replaceChildren(box);
 }
 
 function button(label: string, aria: string): HTMLButtonElement {

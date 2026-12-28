@@ -144,6 +144,21 @@ describe('gameToSaved and gameFromSaved', () => {
     // The same board merged with itself is still that board.
     expect(gameFromSaved(Object.fromEntries(Object.keys(a).map((key) => [key, Math.max(a[key], a[key])])), TODAY)).not.toBeNull();
   });
+
+  it('still loads a save string written in the existing format', () => {
+    const raw =
+      '{"v":1,"d":0,"day":0,"t":5,"pf":1,"m0":511,"o0":0,"f0":1,"m1":1,"o1":0,"f1":0,"m2":0,"o2":0,"f2":0,"m3":0,"o3":0,"f3":0,"m4":0,"o4":0,"f4":0,"m5":0,"o5":0,"f5":0,"m6":0,"o6":0,"f6":0,"m7":0,"o7":0,"f7":0,"m8":0,"o8":1,"f8":0,"sum":213977388}';
+    const back = gameFromSaved(JSON.parse(raw), TODAY);
+    expect(back).not.toBeNull();
+    expect(back!.difficulty).toBe('easy');
+    expect(back!.day).toBeNull();
+    expect(back!.elapsedMs).toBe(5);
+    expect(back!.placedFlag).toBe(true);
+    expect(back!.board.mines.filter(Boolean)).toHaveLength(10);
+    expect(back!.board.flagged[0]).toBe(true);
+    expect(back!.board.revealed[72]).toBe(true);
+    expect(back!.board.safeLeft).toBe(70);
+  });
 });
 
 describe('canSave', () => {

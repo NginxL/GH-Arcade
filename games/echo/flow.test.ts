@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MenuItem } from '../../shared/menu';
+import { anything, FakeEmitter, installMemoryStorage } from '../../shared/test-utils';
 import { LEAD_IN_MS, MISS_PAUSE_MS, type ModeRules, MODES } from './config';
 import { countsForModeBest, newTally, REPLAY_WAIT_MS, type RunTally, scoreClear, scoreStep } from './flow';
 import { beginInput, nextRound, press, type RunState, startRun } from './judge';
@@ -123,5 +125,197 @@ describe('the end of a run', () => {
   it('lets a normal run set its mode best, and not a daily run', () => {
     expect(countsForModeBest(false)).toBe(true);
     expect(countsForModeBest(true)).toBe(false);
+  });
+});
+
+vi.mock('phaser', async () => {
+  const mock = (await import('../../shared/test-utils')).phaserMock();
+  return {
+    default: {
+      ...mock.default,
+      BlendModes: { ADD: 1 },
+      Math: { Clamp: (v: number, min: number, max: number) => Math.max(min, Math.min(max, v)) },
+    },
+  };
+});
+vi.mock('../../shared/controls', () => ({ ArcadeControls: class {} }));
+const pauseState = vi.hoisted(() => ({ restartData: undefined as object | undefined }));
+vi.mock('../../shared/pause', () => ({
+  PauseController: class {
+    isPaused = false;
+    constructor(_scene: unknown, _controls: unknown, opts?: { restartData?: object }) {
+      pauseState.restartData = opts?.restartData;
+    }
+  },
+}));
+const menuState = vi.hoisted(() => ({ spacing: 0, items: [] as MenuItem[] }));
+vi.mock('../../shared/menu', () => ({
+  OptionMenu: class {
+    constructor(_scene: unknown, _controls: unknown, opts: { spacing?: number; items: MenuItem[] }) {
+      menuState.spacing = opts.spacing ?? 0;
+      menuState.items = opts.items;
+    }
+  },
+}));
+vi.mock('../../shared/sfx', () => ({ tone: () => undefined, noise: () => undefined, playNotes: () => undefined, SUCCESS_NOTES: [] }));
+vi.mock('../../shared/stamps', async () => {
+  const { anything: proxy } = await import('../../shared/test-utils');
+  return {
+    bakeTexture: (_scene: unknown, key: string) => key,
+    StampLayer: class {
+      begin(): void {}
+      stamp(): unknown { return proxy(); }
+      end(): void {}
+    },
+  };
+});
+vi.mock('../../shared/toast', () => ({ showToast: () => undefined }));
+vi.mock('../../shared/touch', () => ({ isTouchDevice: () => false }));
+const ui = vi.hoisted(() => ({ texts: [] as string[], onStart: [] as (() => void)[], fades: [] as [string, unknown][], dailyLabels: 0 }));
+vi.mock('../../shared/ui', async () => {
+  const { anything: proxy } = await import('../../shared/test-utils');
+  const drawn = (): object => ({ setDepth: drawn, setOrigin: drawn, setText: drawn, setColor: drawn, setShadow: drawn });
+  return {
+    NEON: { bg: 0x05050d, white: 0xffffff, muted: 0x8a8ab8, pink: 0xff2e97, cyan: 0x00f0ff, yellow: 0xffe45e, green: 0x3dff8a, purple: 0xa45bff, orange: 0xff8a3d, blue: 0x3d7bff },
+    MUTED_COLOR: '#8a8ab8',
+    HUD_LABEL_STYLE: { color: '#8a8ab8' },
+    hex: (c: number) => `#${c.toString(16).padStart(6, '0')}`,
+    addGlow: () => undefined,
+    blinkingPrompt: drawn,
+    burstEmitter: proxy,
+    dailyHudLabel: () => void ui.dailyLabels++,
+    drawGrid: () => undefined,
+    fadeInScene: () => undefined,
+    fadeToScene: (_scene: unknown, key: string, data: unknown, beforeStart?: () => void) => {
+      beforeStart?.();
+      ui.fades.push([key, data]);
+    },
+    floatText: () => undefined,
+    hudText: drawn,
+    impact: () => undefined,
+    neonText: (_scene: unknown, _x: number, _y: number, text: string) => {
+      ui.texts.push(text);
+      return drawn();
+    },
+    onStart: (_scene: unknown, fn: () => void) => void ui.onStart.push(fn),
+    reducedMotion: () => true,
+  };
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('TURNS mode', () => {
+  it('offers four spaced choices on the menu and leaves high scores, dailies and trophies alone', async () => {
+    ui.texts.length = 0;
+    ui.onStart.length = 0;
+    ui.fades.length = 0;
+    ui.dailyLabels = 0;
+    menuState.items = [];
+    pauseState.restartData = undefined;
+    installMemoryStorage();
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), addEventListener: () => undefined, location: { search: '' } });
+    vi.resetModules();
+
+    const { MenuScene } = await import('./scenes/MenuScene');
+    const { GameScene } = await import('./scenes/GameScene');
+    const { loadBests } = await import('./best');
+    const achievements = await import('../../shared/achievements');
+    const rng = await import('../../shared/rng');
+    const turns = await import('../../shared/turns');
+
+    const hud: { x: number; text: string }[] = [];
+    const starts: [string, unknown][] = [];
+    const drawn = (): object => ({ setDepth: drawn, setOrigin: drawn, setText: drawn });
+    const attach = <T extends object>(scene: T, data: object = {}): T =>
+      Object.assign(scene, {
+        sys: { settings: { data } },
+        scale: { gameSize: { width: 800, height: 600 } },
+        events: new FakeEmitter(),
+        input: { on: () => undefined },
+        tweens: { add: () => undefined },
+        scene: { key: 'Game', start: (key: string, payload: unknown) => void starts.push([key, payload]) },
+        time: { delayedCall: (_ms: number, fn: () => void) => fn() },
+        add: {
+          graphics: anything,
+          image: anything,
+          rectangle: drawn,
+          text: (x: number, _y: number, text: string) => {
+            hud.push({ x, text });
+            return drawn();
+          },
+        },
+      });
+
+    attach(new MenuScene()).create();
+    expect(menuState.items.map((item) => item.label)).toEqual(['CLASSIC', 'BLITZ', 'DAILY', 'TURNS']);
+    expect(menuState.spacing).toBe(190);
+    expect(hud.slice(-4).map((note) => note.x)).toEqual([115, 305, 495, 685]);
+    menuState.items.find((item) => item.label === 'TURNS')!.onSelect();
+    expect(turns.isTurnRun()).toBe(true);
+    expect(ui.fades).toEqual([['Game', { turns: true }]]);
+
+    type Playable = {
+      run: { round: number; phase: string; sequence: number[]; lives: number; pos: number; clean: boolean };
+      tally: RunTally;
+      beginTurn: () => void;
+      startNextRound: () => void;
+      pressPad: (pad: number) => void;
+      missed: (reason: 'wrong' | 'timeout', expected: number, over: boolean) => void;
+    };
+    hud.length = 0;
+    const p1 = attach(new GameScene(), { turns: true, daily: true });
+    p1.init({ turns: true, daily: true });
+    p1.create();
+    expect(ui.dailyLabels).toBe(0);
+    expect(pauseState.restartData).toEqual({ mode: 'classic', turns: true });
+    expect(hud.map((entry) => entry.text)).toContain('PLAYER 1');
+
+    const p1Api = p1 as unknown as Playable;
+    p1Api.beginTurn();
+    for (const pad of [...p1Api.run.sequence]) p1Api.pressPad(pad);
+    p1Api.run.round = 9;
+    p1Api.startNextRound();
+    p1Api.tally.perfects = 4;
+    p1Api.run = { ...p1Api.run, phase: 'input', pos: p1Api.run.sequence.length - 1, clean: true };
+    p1Api.pressPad(p1Api.run.sequence[p1Api.run.pos]);
+    const p1Score = p1Api.tally.score;
+    expect(p1Score).toBeGreaterThan(0);
+    p1Api.missed('wrong', 0, true);
+
+    expect(starts).toEqual([]);
+    expect(achievements.getStats('echo').plays).toBe(0);
+    expect(achievements.getCounter('echo.steps')).toBe(0);
+    expect(achievements.isUnlocked('echo.round')).toBe(false);
+    expect(achievements.isUnlocked('echo.perfect')).toBe(false);
+    expect(loadBests()).toEqual({ classic: 0, blitz: 0 });
+    expect(rng.getDailyHistory('echo')).toEqual({});
+
+    ui.fades.length = 0;
+    ui.onStart.forEach((fn) => fn());
+    expect(ui.fades).toEqual([['Game', { turns: true, daily: true, turn: 2, firstScore: p1Score }]]);
+
+    hud.length = 0;
+    const p2Data = ui.fades[0][1] as { mode?: 'classic' | 'blitz'; daily?: boolean; turns?: boolean; turn?: 1 | 2; firstScore?: number };
+    const p2 = attach(new GameScene(), p2Data);
+    p2.init(p2Data);
+    p2.create();
+    expect(ui.dailyLabels).toBe(0);
+    expect(hud.map((entry) => entry.text)).toEqual(expect.arrayContaining(['PLAYER 2', `BEAT ${p1Score.toLocaleString()}`]));
+
+    ui.texts.length = 0;
+    (p2 as unknown as Playable).missed('wrong', 0, true);
+
+    expect(starts).toEqual([]);
+    expect(ui.texts).toEqual(['PLAYER 1 WINS!', `${p1Score.toLocaleString()} - 0`]);
+    expect(achievements.getStats('echo')).toMatchObject({ plays: 1, scoredPlays: 0, best: 0 });
+    expect(achievements.getHighScore('echo')).toBe(0);
+    expect(achievements.getCounter('arcade.plays')).toBe(1);
+    expect(achievements.getCounter('echo.steps')).toBe(0);
+    expect(achievements.isUnlocked('echo.round')).toBe(false);
+    expect(achievements.isUnlocked('echo.perfect')).toBe(false);
+    expect(loadBests()).toEqual({ classic: 0, blitz: 0 });
+    expect(rng.getDailyHistory('echo')).toEqual({});
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '');
+    expect(keys.filter((key) => key.includes('daily') || key.includes('mode-best'))).toEqual([]);
   });
 });

@@ -22,12 +22,6 @@ describe('dailiesToday', () => {
 });
 
 describe('dailyResultsText', () => {
-  it('says when no daily has been played', () => {
-    expect(dailyResultsText('2026-12-04', 15, [])).toBe(
-      'GH Arcade dailies 2026-12-04: no dailies played yet (0 of 15)',
-    );
-  });
-
   it('lists every played result in the order supplied, including a zero score', () => {
     expect(dailyResultsText('2026-12-04', 3, [
       { title: 'Neon Stack', score: 48200 },

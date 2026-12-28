@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_ID, HEIGHT, PIECE_COLORS, WIDTH } from '../config';
+import { EXTRA_CONTROLS } from '../controls';
 import { PIECE_TYPES, ROTATIONS } from '../logic';
+import { ownHelp } from '../../../shared/own-controls';
 import { DAILY_MODES } from '../../../shared/rng';
 import { buildMenu, SCENE } from '../../../shared/scenes';
 import { helpKeys } from '../../../shared/settings';
@@ -37,11 +39,12 @@ export class MenuScene extends Phaser.Scene {
       });
     });
 
+    const own = ownHelp(GAME_ID, EXTRA_CONTROLS);
     buildMenu(this, {
       gameId: GAME_ID,
       title: ['NEON', 'STACK'],
       colors: [NEON.purple, NEON.yellow],
-      help: `Move: ${helpKeys(['left', 'right'], '← →')} / drag    Rotate: ↑ X Z / tap    Hard drop: Space / flick up\nHold: C / Shift    Gamepad: d-pad, A B rotate, Y hold, up drops    Pause: ${helpKeys('pause', 'P')} / Start`,
+      help: `Move: ${helpKeys(['left', 'right'], '← →')} / drag    Rotate: ${own.key('rotCW', '↑ X')} ${own.key('rotCCW', 'Z')} / tap    Hard drop: ${own.key('drop', 'Space')} / flick up\nHold: ${own.key('hold', 'C / Shift')}    Gamepad: d-pad, ${own.button('rotCW', 'A')} ${own.button('rotCCW', 'B')} rotate, ${own.button('hold', 'Y')} hold, ${own.button('drop', 'up')} drops    Pause: ${helpKeys('pause', 'P')} / Start`,
       // Daily: the same piece order for everyone on a given (UTC) date, with its own best score.
       modes: DAILY_MODES,
       // Two players take a run each on one device, and the higher score wins.

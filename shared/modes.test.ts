@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkedDay, modeIndex, modeQuery, modeSlug, withoutDay } from './modes';
+import { linkedBeat, linkedDay, MAX_BEAT, modeIndex, modeQuery, modeSlug, withBeat, withoutBeat, withoutDay } from './modes';
 
 const LABELS = ['NORMAL', 'DAILY'];
 
@@ -76,5 +76,55 @@ describe('withoutDay', () => {
     expect(withoutDay('?day=2026-11-13')).toBe('');
     expect(withoutDay('?mode=daily')).toBe('?mode=daily');
     expect(withoutDay('')).toBe('');
+  });
+});
+
+describe('a link to a score to beat', () => {
+  it('appends a whole positive score, clamping huge values and omitting non-positive ones', () => {
+    expect(withBeat('https://example.test/hop/', 12400)).toBe('https://example.test/hop/?beat=12400');
+    expect(withBeat('https://example.test/hop/', 12400.9)).toBe('https://example.test/hop/?beat=12400');
+    expect(withBeat('https://example.test/stack/?mode=daily&day=2026-11-13', 48200)).toBe(
+      'https://example.test/stack/?mode=daily&day=2026-11-13&beat=48200',
+    );
+    expect(withBeat('https://example.test/hop/', MAX_BEAT + 500)).toBe(`https://example.test/hop/?beat=${MAX_BEAT}`);
+    expect(withBeat('https://example.test/hop/', 0)).toBe('https://example.test/hop/');
+    expect(withBeat('https://example.test/hop/', 0.5)).toBe('https://example.test/hop/');
+    expect(withBeat('https://example.test/hop/', -10)).toBe('https://example.test/hop/');
+    expect(withBeat('https://example.test/hop/', Number.NaN)).toBe('https://example.test/hop/');
+    expect(withBeat('https://example.test/hop/', Number.POSITIVE_INFINITY)).toBe('https://example.test/hop/');
+  });
+
+  it('reads a valid target score beside other parameters', () => {
+    expect(linkedBeat('?beat=12400')).toBe(12400);
+    expect(linkedBeat(`?beat=${MAX_BEAT}`)).toBe(MAX_BEAT);
+    expect(linkedBeat('?mode=daily&day=2026-11-13&beat=48200')).toBe(48200);
+    expect(linkedBeat('?utm_source=x&beat=500')).toBe(500);
+  });
+
+  it.each([
+    '',
+    '?mode=daily',
+    '?beat=',
+    '?beat=0',
+    '?beat=-5',
+    '?beat=12.5',
+    '?beat=1e5',
+    '?beat=abc',
+    '?beat=100abc',
+    '?beat=1,200',
+    '?beat=NaN',
+    '?beat=Infinity',
+    `?beat=${MAX_BEAT + 1}`,
+    '?beat=999999999999999999999',
+  ])('ignores invalid or huge target in "%s"', (search) => {
+    expect(linkedBeat(search)).toBeNull();
+  });
+
+  it('drops the target score and keeps the rest of the query', () => {
+    expect(withoutBeat('?mode=daily&day=2026-11-13&beat=48200')).toBe('?mode=daily&day=2026-11-13');
+    expect(withoutBeat('?beat=12400&utm_source=x')).toBe('?utm_source=x');
+    expect(withoutBeat('?beat=12400')).toBe('');
+    expect(withoutBeat('?mode=daily')).toBe('?mode=daily');
+    expect(withoutBeat('')).toBe('');
   });
 });

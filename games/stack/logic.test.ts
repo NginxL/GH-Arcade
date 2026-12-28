@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dailyRng } from '../../shared/rng';
 import {
   Bag,
   type Board,
@@ -12,6 +13,9 @@ import {
   gravitySeconds,
   gravitySteps,
   lock,
+  LOCK_DELAY_MS,
+  LockDelay,
+  MAX_LOCK_RESETS,
   type Piece,
   PIECE_TYPES,
   type PieceType,
@@ -195,6 +199,11 @@ describe('line clears', () => {
 });
 
 describe('Bag', () => {
+  it('pins the first seven pieces of a past daily', () => {
+    const bag = new Bag(dailyRng('stack', '2026-11-13').next);
+    expect(Array.from({ length: 7 }, () => bag.next())).toEqual(['I', 'T', 'S', 'O', 'L', 'J', 'Z']);
+  });
+
   it('deals a permutation of all seven pieces per bag', () => {
     const bag = new Bag(seeded(42));
     for (let run = 0; run < 5; run++) {
@@ -249,5 +258,55 @@ describe('gravitySteps', () => {
     }
     expect(rows).toBeGreaterThanOrEqual(32);
     expect(rows).toBeLessThanOrEqual(34);
+  });
+});
+
+describe('LockDelay', () => {
+  it('locks a piece left alone on the ground', () => {
+    const delay = new LockDelay(5);
+    expect(delay.tick(true, LOCK_DELAY_MS - 1)).toBe(false);
+    expect(delay.tick(true, 1)).toBe(true);
+  });
+
+  it('gives a piece its resets back at a new lowest row', () => {
+    const delay = new LockDelay(5);
+    for (let i = 0; i < MAX_LOCK_RESETS; i++) delay.manipulated();
+    delay.tick(true, 400);
+    delay.manipulated();
+    expect(delay.timer).toBe(400);
+    delay.reached(6);
+    expect(delay.timer).toBe(0);
+    delay.tick(true, 400);
+    delay.manipulated();
+    expect(delay.timer).toBe(0);
+  });
+
+  it('locks a piece that is turned against the floor over and over', () => {
+    for (const type of PIECE_TYPES) {
+      const board = emptyBoard();
+      const start = spawn(type);
+      let piece = { ...start, y: start.y + dropDistance(board, start) };
+      const delay = new LockDelay(piece.y);
+      let locked = false;
+      let turns = 0;
+      // A turn every 100 ms, and gravity as fast as it gets in between.
+      for (let ms = 0; !locked && ms < 60_000; ms += 20) {
+        if (ms % 100 === 0) {
+          const turned = tryRotate(board, piece, 1);
+          if (turned) {
+            piece = turned;
+            delay.reached(piece.y);
+            delay.manipulated();
+            turns++;
+          }
+        } else {
+          piece = tryMove(board, piece, 0, 1) ?? piece;
+          delay.reached(piece.y);
+        }
+        locked = delay.tick(collides(board, { ...piece, y: piece.y + 1 }), 20);
+      }
+      expect(locked, type).toBe(true);
+      expect(turns, type).toBeGreaterThan(0);
+    }
   });
 });

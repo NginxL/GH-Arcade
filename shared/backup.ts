@@ -47,8 +47,9 @@ function savedKeys(): string[] {
     const key = localStorage.key(i);
     if (key?.startsWith(PREFIX)) keys.push(key.slice(PREFIX.length));
   }
-  // What this browser was asked or told stays with the browser: it is not exported, and a restore keeps it.
-  return keys.filter((key) => !DEVICE_KEYS.includes(key)).sort();
+  // What this browser was asked or told stays with the browser, and so does what a game keeps out of
+  // backups on purpose (the Crates level pasted last): neither is exported, and a restore keeps both.
+  return keys.filter((key) => isCarried(key) && !DEVICE_KEYS.includes(key)).sort();
 }
 
 /** Collects everything saved on this device into one object that can be written to a file. */
@@ -71,8 +72,14 @@ export function exportBackup(): Backup {
   return { app: APP, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data };
 }
 
+/** Whether backups carry a key at all, whatever its value. */
+function isCarried(key: string): boolean {
+  return HIGH_SCORE.test(key) || DAILY_SCORE.test(key) || DAILY_RECORD.test(key) || isGameKey(key) || ['settings', 'trophies', 'hub:sort', 'hub:tag', 'hub:ios-install-hint'].includes(key);
+}
+
 /** Why a value is not acceptable for its key, or null if it is fine. */
 function problemWith(key: string, value: unknown): string | null {
+  if (!isCarried(key)) return `"${key.length > 40 ? `${key.slice(0, 40)}...` : key}" is not something the arcade saves`;
   // Best scores were once saved per game under "<slug>:highscore". Backups from then still restore;
   // the stats module folds those keys into the trophies save on the next load.
   if (HIGH_SCORE.test(key) || DAILY_SCORE.test(key)) {
@@ -82,10 +89,12 @@ function problemWith(key: string, value: unknown): string | null {
   // A game's own records are also cleaned by the game when it reads them.
   if (key === 'settings' || key === 'trophies' || DAILY_RECORD.test(key) || isGameKey(key)) return isRecord(value) ? null : `"${key}" is not an object`;
   if (key === 'hub:sort') return typeof value === 'string' ? null : `"${key}" is not text`;
-  // The hub's tag filter: a tag, or null for "All".
-  if (key === 'hub:tag') return typeof value === 'string' || value === null ? null : `"${key}" is not a tag`;
-  if (key === 'hub:ios-install-hint') return typeof value === 'boolean' ? null : `"${key}" is not true or false`;
-  return `"${key}" is not something the arcade saves`;
+  // The hub's filters: a list of them, or from older versions one tag, or null for "All".
+  if (key === 'hub:tag') {
+    return value === null || (Array.isArray(value) ? value : [value]).every((tag) => typeof tag === 'string') ? null : `"${key}" is not a list of tags`;
+  }
+  // hub:ios-install-hint
+  return typeof value === 'boolean' ? null : `"${key}" is not true or false`;
 }
 
 /** A failed import leaves saved data as it was, unless `changed` says the writes could not be undone. */
@@ -119,7 +128,7 @@ function failed(before: [string, string][] | null, verb: string): ImportResult {
 
 /** Checks a whole backup file before anything is written. Returns its entries, or why it cannot be used. */
 function check(raw: unknown): { ok: true; entries: [string, unknown][] } | { ok: false; reason: string } {
-  if (!isRecord(raw) || raw.app !== APP || !isRecord(raw.data)) return { ok: false, reason: 'This is not a GH Arcade backup file.' };
+  if (!isRecord(raw) || raw.app !== APP || !isRecord(raw.data)) return { ok: false, reason: 'This is not a GH Arcade backup.' };
   if (typeof raw.version !== 'number' || raw.version > BACKUP_VERSION) {
     return { ok: false, reason: 'This backup was made by a newer version of the arcade.' };
   }
@@ -141,6 +150,8 @@ export function importBackup(raw: unknown): ImportResult {
   const checked = check(raw);
   if (!checked.ok) return checked;
   const { entries } = checked;
+  // Nothing to put in place of what is here, so replacing would only erase it.
+  if (!entries.length) return { ok: false, reason: 'This backup is empty.' };
   let before: [string, string][] | null = null;
   try {
     before = snapshot();
@@ -197,20 +208,27 @@ function mergeTrophies(here: unknown, there: unknown): Record<string, unknown> {
       best: Math.max(count(ga.best), count(gb.best)),
       totalScore: Math.max(count(ga.totalScore), count(gb.totalScore)),
     };
+    // Whichever side played more at full speed keeps those plays, so "play every game" loses nothing.
+    const fullSpeed = Math.max(count(ga.plays) - count(ga.assistedPlays), count(gb.plays) - count(gb.assistedPlays));
+    if (stats.plays > fullSpeed) stats.assistedPlays = stats.plays - fullSpeed;
     const lastPlayed = Math.max(count(ga.lastPlayed), count(gb.lastPlayed));
     if (lastPlayed) stats.lastPlayed = lastPlayed;
     games[slug] = stats;
   }
 
-  const top: Record<string, { score: number; at: number }[]> = {};
-  for (const slug of keysOf(a.top, b.top)) {
-    const lists = [isRecord(a.top) ? a.top[slug] : [], isRecord(b.top) ? b.top[slug] : []];
-    // The same run can be in both saves (a backup made on this device earlier); normaliseTop lists it once.
-    const entries = normaliseTop(lists.flatMap((list) => (Array.isArray(list) ? list : [])));
-    if (entries.length) top[slug] = entries;
-  }
+  /** Two sets of score tables as one. */
+  const tables = (x: unknown, y: unknown) => {
+    const out: Record<string, { score: number; at: number }[]> = {};
+    for (const slug of keysOf(x, y)) {
+      const lists = [isRecord(x) ? x[slug] : [], isRecord(y) ? y[slug] : []];
+      // The same run can be in both saves (a backup made on this device earlier); normaliseTop lists it once.
+      const entries = normaliseTop(lists.flatMap((list) => (Array.isArray(list) ? list : [])));
+      if (entries.length) out[slug] = entries;
+    }
+    return out;
+  };
 
-  return { version: Math.max(count(a.version), count(b.version)) || 1, unlocked, counters, games, top };
+  return { version: Math.max(count(a.version), count(b.version)) || 1, unlocked, counters, games, top: tables(a.top, b.top), assist: tables(a.assist, b.assist) };
 }
 
 /**

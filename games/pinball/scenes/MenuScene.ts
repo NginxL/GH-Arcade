@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_ID } from '../config';
+import { EXTRA_CONTROLS } from '../controls';
 import { TABLES } from '../table';
+import { ownHelp } from '../../../shared/own-controls';
 import { buildMenu, SCENE } from '../../../shared/scenes';
 import { helpKeys } from '../../../shared/settings';
 import { NEON, reducedMotion } from '../../../shared/ui';
@@ -15,13 +17,15 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     this.gfx = this.add.graphics().setAlpha(0.3);
+    const own = ownHelp(GAME_ID, EXTRA_CONTROLS);
     buildMenu(this, {
       gameId: GAME_ID,
       title: ['NEON', 'PINBALL'],
       colors: [NEON.pink, NEON.cyan],
-      help: `Flippers: ${helpKeys(['left', 'right'], 'left / right, A D')}, Z /, LB RB, or hold each side of the screen\nLaunch: hold ${helpKeys('action', 'Space')} / ${helpKeys('down', 'Down')} / A and release    Pause: ${helpKeys('pause', 'P')} / Start`,
+      help: `Flippers: ${helpKeys(['left', 'right'], 'left / right, A D')}, ${own.key('flipL', 'Z')} ${own.key('flipR', '/')}, ${own.button('flipL', 'LB')} ${own.button('flipR', 'RB')}, or hold each side of the screen\nLaunch: hold ${helpKeys('action', 'Space')} / ${helpKeys('down', 'Down')} / A and release    Pause: ${helpKeys('pause', 'P')} / Start`,
       // One choice per table. They share the best score above: every table has the same parts worth the same points.
       modes: TABLES.map((table) => ({ label: table.label, data: { table: table.id } })),
+      turns: true,
     });
   }
 

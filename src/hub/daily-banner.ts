@@ -2,6 +2,7 @@ import type { GameEntry } from '../../games/registry';
 import { dailySeed, getDailyBest, msUntilNextDaily, playedDaily, waitText } from '../../shared/rng';
 import { openSharePanel } from '../../shared/share-panel';
 import { shareResult } from '../../shared/share';
+import { showToast } from '../../shared/toast';
 import { cardHref } from './cards';
 import { dailyResultsText, dailiesToday, dailiesTodayText } from './dailies-today';
 import { escapeHtml } from './html';
@@ -20,33 +21,29 @@ export function initDailyBanner(render: () => void, dailyGames: readonly GameEnt
   const share = document.createElement('button');
   share.type = 'button';
   share.id = 'share-dailies';
-  share.className = 'text-button daily-share';
+  share.className = 'text-button';
   share.textContent = "Share today's results";
   const left = document.createElement('span');
   left.className = 'dailies-left';
   banner.replaceChildren(summary, share, left);
 
-  let panelOpen = false;
-  share.addEventListener('click', async () => {
-    if (panelOpen || share.disabled) return;
-    const day = dailySeed();
-    const results = dailyGames
-      .filter((game) => playedDaily(game.slug, day))
-      .map((game) => ({ title: game.title, score: getDailyBest(game.slug, day) }));
-    const text = dailyResultsText(day, dailyGames.length, results);
-    const url = window.location.origin + window.location.pathname;
-
-    share.disabled = true;
-    const outcome = await shareResult(text, url);
-    share.disabled = false;
-    if (outcome !== 'failed') return;
-
-    // A gamepad press or a denied browser share reaches the copy panel instead.
-    panelOpen = true;
-    openSharePanel(text, url, () => {
-      panelOpen = false;
-      share.focus();
-    });
+  let sharing = false;
+  share.addEventListener('click', () => {
+    void (async () => {
+      if (sharing) return;
+      sharing = true;
+      const day = dailySeed();
+      const results = dailyGames
+        .filter((game) => playedDaily(game.slug, day))
+        .map((game) => ({ title: game.title, score: getDailyBest(game.slug, day) }));
+      const text = dailyResultsText(day, dailyGames.length, results);
+      const url = window.location.origin + window.location.pathname;
+      const outcome = await shareResult(text, url);
+      if (outcome === 'copied') showToast('Copied', 'Paste your results anywhere');
+      // A gamepad press or a browser that refuses to share or copy gets the panel to copy from instead.
+      if (outcome === 'failed') openSharePanel(text, url, () => (sharing = false), 'results');
+      else sharing = false;
+    })();
   });
 
   // The line is redrawn every minute and on every keystroke in the search box, so the links are
@@ -59,6 +56,8 @@ export function initDailyBanner(render: () => void, dailyGames: readonly GameEnt
     const html = links ? `Still to play: ${links}` : '';
     if (html !== shownLeft) left.innerHTML = shownLeft = html;
     left.hidden = !html;
+    // Nothing to share before the first result of the day.
+    share.hidden = today.played === 0;
   };
   const scheduleDailyRollover = () => {
     // A moment past midnight, so the new date is certain to be in force when the cards are redrawn.

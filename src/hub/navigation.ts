@@ -2,7 +2,7 @@
  * Couch-friendly hub navigation: arrow keys or a gamepad move between cabinet cards.
  *
  * Gamepad: d-pad / left stick move, A opens the game, B closes an open panel,
- * LB / RB switch tag filters, Y opens Trophies, Start opens Settings.
+ * LB / RB go along the buttons above the cards (sharing today's results, the filters, Surprise me), where A presses the one in focus, Y opens Trophies, Start opens Settings.
  *
  * Inside an open panel the gamepad works its controls: up / down move between them (scrolling the
  * panel on the way), left / right change a slider or a list, A presses a button or ticks a box.
@@ -19,6 +19,11 @@ function cards(): HTMLAnchorElement[] {
 
 function columns(grid: HTMLElement): number {
   return Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
+}
+
+/** Whether the share panel is open over the hub. It has its own buttons and keys (shared/overlay-panel.ts). */
+function overlayOpen(): boolean {
+  return document.querySelector('.overlay-panel') !== null;
 }
 
 function openDialog(): HTMLDialogElement | null {
@@ -48,7 +53,7 @@ function moveFocus(dx: number, dy: number): boolean {
 }
 
 function focusCard(card: HTMLAnchorElement): void {
-  cards().forEach((c) => c.classList.remove('nav-focus'));
+  clearGridFocus();
   // A class as well as :focus-visible, because focus moved by a gamepad isn't always "visible" to the browser.
   card.classList.add('nav-focus');
   card.focus({ preventScroll: true });
@@ -70,9 +75,9 @@ export function steppedValue(value: number, min: number, max: number, step: numb
   return Math.max(min, Math.min(max, next));
 }
 
-/** The controls in a panel that a gamepad can reach: visible, enabled buttons, inputs and lists. */
+/** The visible, enabled controls that a gamepad can reach inside a panel. */
 function panelControls(dialog: HTMLElement): HTMLElement[] {
-  return [...dialog.querySelectorAll<HTMLElement>('button, input, select')].filter(
+  return [...dialog.querySelectorAll<HTMLElement>('a[href], button, input, select')].filter(
     (el) => !(el as HTMLButtonElement).disabled && el.getAttribute('type') !== 'file' && el.getClientRects().length > 0,
   );
 }
@@ -84,22 +89,42 @@ function clearPanelFocus(): void {
   document.querySelectorAll('.panel .nav-focus').forEach((el) => el.classList.remove('nav-focus'));
 }
 
+/** Node.DOCUMENT_POSITION_FOLLOWING, which is also set for a node inside the other one. */
+const FOLLOWING = 4;
+
+/** The first link or button inside or after the section that Jump to went to, or null without a jump. */
+export function afterJump(dialog: HTMLElement): HTMLElement | null {
+  const section = dialog.querySelector('[data-jumped]');
+  return (section && panelControls(dialog).find((el) => section.compareDocumentPosition(el) & FOLLOWING)) ?? null;
+}
+
 /**
  * Moves the gamepad's focus up or down a panel. A control that is off screen is scrolled toward
- * first, a screenful at a time, so long panels (the trophy list) can be read on the way.
+ * first, a screenful at a time, so long panels (the trophy list) can be read on the way. Under a
+ * sticky header counts as off screen. Exported for its test.
  */
-function movePanelFocus(dialog: HTMLDialogElement, dir: number): void {
+export function movePanelFocus(dialog: HTMLDialogElement, dir: number): void {
   const controls = panelControls(dialog);
+  const header = dialog.querySelector<HTMLElement>('.trophy-nav');
   const active = controls.indexOf(document.activeElement as HTMLElement);
   const from = active >= 0 ? active : Math.min(panelIndex, controls.length - 1);
-  const next = stepIndex(controls.length, from, dir);
+  let next = stepIndex(controls.length, from, dir);
+  // Down from the header goes on from the game that Jump to showed, not from the top of the list.
+  if (dir > 0 && header?.contains(controls[from] ?? null) && !header.contains(controls[next])) {
+    const start = afterJump(dialog);
+    if (start) next = controls.indexOf(start);
+  }
   const target = controls[next];
   const view = dialog.getBoundingClientRect();
-  const box = target?.getBoundingClientRect();
-  const offScreen = box !== undefined && (box.top < view.top || box.bottom > view.bottom);
-  if (!target || next === from || offScreen) {
+  const top = header ? Math.max(view.top, header.getBoundingClientRect().bottom) : view.top;
+  const box = target && !header?.contains(target) ? target.getBoundingClientRect() : undefined;
+  const above = box ? top - box.top : 0;
+  const below = box ? box.bottom - view.bottom : 0;
+  if (!target || next === from || above > 0 || below > 0) {
     const before = dialog.scrollTop;
-    dialog.scrollBy({ top: dir * dialog.clientHeight * 0.6, behavior: 'auto' });
+    const screenful = dialog.clientHeight * 0.6;
+    const by = !target || next === from ? dir * screenful : above > 0 ? -Math.min(above, screenful) : Math.min(below, screenful);
+    dialog.scrollBy({ top: by, behavior: 'auto' });
     // Still more to read (or nowhere left to go): the focus stays where it is.
     if (dialog.scrollTop !== before || !target || next === from) return;
   }
@@ -108,6 +133,7 @@ function movePanelFocus(dialog: HTMLDialogElement, dir: number): void {
   // A class as well as :focus-visible, because focus moved by a gamepad isn't always "visible" to the browser.
   target.classList.add('nav-focus');
   target.focus({ preventScroll: true });
+  // The Trophies panel's scroll padding keeps this clear of its header.
   target.scrollIntoView({ block: 'nearest' });
 }
 
@@ -128,21 +154,43 @@ function adjustPanelControl(dir: number): void {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-/** A on the focused control: press the button or tick the box. With nothing focused yet, focus the first control. */
+/** A activates the focused button, link or toggle; with no focused control, move focus into the panel. */
 function activatePanelControl(dialog: HTMLDialogElement): void {
   const el = document.activeElement;
   if (!(el instanceof HTMLElement) || !dialog.contains(el) || !panelControls(dialog).includes(el)) {
     movePanelFocus(dialog, 1);
     return;
   }
-  if (el instanceof HTMLButtonElement || (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio'))) el.click();
+  if (
+    el instanceof HTMLAnchorElement ||
+    el instanceof HTMLButtonElement ||
+    (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio'))
+  ) el.click();
 }
 
-function cycleFilter(dir: number): void {
-  const buttons = [...document.querySelectorAll<HTMLButtonElement>('#filters button')];
+/** The buttons above the grid that a gamepad can reach. */
+const ABOVE_GRID = '#share-dailies, #filters button, #surprise';
+
+/** Moves the focus along the buttons above the grid, around the ends. */
+function moveAboveGrid(dir: number): void {
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>(ABOVE_GRID)].filter((b) => b.getClientRects().length > 0);
   if (!buttons.length) return;
-  const current = buttons.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
-  buttons[(current + dir + buttons.length) % buttons.length].click();
+  const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  clearGridFocus();
+  const next = buttons[current < 0 ? (dir > 0 ? 0 : buttons.length - 1) : (current + dir + buttons.length) % buttons.length];
+  next.classList.add('nav-focus');
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: 'nearest' });
+}
+
+/** Takes the gamepad's highlight off the page behind the panels. */
+function clearGridFocus(): void {
+  document.querySelectorAll('main .nav-focus').forEach((el) => el.classList.remove('nav-focus'));
+}
+
+function openFocusedTrophies(): void {
+  const button = document.activeElement?.closest('.card')?.querySelector<HTMLButtonElement>('.card-trophies');
+  (button ?? document.querySelector<HTMLButtonElement>('#open-trophies'))?.click();
 }
 
 export function initHubNavigation(): void {
@@ -150,13 +198,18 @@ export function initHubNavigation(): void {
     if (openDialog() || e.altKey || e.ctrlKey || e.metaKey) return;
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, select')) return;
+    if (e.key.toLowerCase() === 'y' && target.closest('.card')) {
+      e.preventDefault();
+      openFocusedTrophies();
+      return;
+    }
     const moves: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const move = moves[e.key];
     if (move && moveFocus(...move)) e.preventDefault();
   });
   // Mouse or touch use drops the gamepad highlight so it doesn't linger.
   document.addEventListener('pointerdown', () => {
-    cards().forEach((c) => c.classList.remove('nav-focus'));
+    clearGridFocus();
     clearPanelFocus();
   });
   // Each panel starts from its first control again the next time it opens.
@@ -172,6 +225,8 @@ export function initHubNavigation(): void {
   let heldDir = '';
   let heldSince = 0;
   let lastRepeat = 0;
+  /** Whether a row of the settings was waiting for a button or key in the last frame. */
+  let wasWaiting = false;
 
   // The loop only runs while a gamepad is connected, so a hub without one goes idle.
   let polling = false;
@@ -198,14 +253,19 @@ export function initHubNavigation(): void {
       if (b(PAD.lb)) down.add('lb');
       if (b(PAD.rb)) down.add('rb');
       if (b(PAD.start)) down.add('start');
-      const pressed = (k: string) => down.has(k) && !prev.has(k);
-
       const dialog = openDialog();
       const waiting = dialog?.querySelector<HTMLElement>('.rebind.listening') ?? null;
+      // The press that answers a waiting row may have been taken earlier in this frame, so the row no
+      // longer waits: that press is spent, and must not also close the dialog or press something in it.
+      // Nor does a press meant for the share panel move or press anything on the page under it.
+      const answered = (wasWaiting && !waiting) || overlayOpen();
+      wasWaiting = waiting !== null;
+      const pressed = (k: string) => !answered && down.has(k) && !prev.has(k);
+
       if (dialog && waiting) {
-        // While Settings waits for a gamepad button to bind (src/hub/pad-bindings.ts), every press is
+        // While Settings waits for a gamepad button to bind (src/hub/pad-press.ts), every press is
         // an answer. A key binding waits for a key instead, so B stands in for Escape and cancels it.
-        if (pressed('b') && !waiting.closest('#pad-bindings')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        if (pressed('b') && !waiting.closest('#pad-bindings, #own-buttons')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         heldDir = '';
       } else if (dialog) {
         if (pressed('b')) dialog.close();
@@ -214,16 +274,16 @@ export function initHubNavigation(): void {
       if (!dialog) {
         if (pressed('a')) {
           const active = document.activeElement as HTMLElement | null;
-          if (active?.classList.contains('card-link')) active.click();
+          if (active?.matches(`.card-link, ${ABOVE_GRID}`)) active.click();
           else moveFocus(0, 0);
         }
-        if (pressed('lb')) cycleFilter(-1);
-        if (pressed('rb')) cycleFilter(1);
-        if (pressed('y')) document.querySelector<HTMLButtonElement>('#open-trophies')?.click();
+        if (pressed('lb')) moveAboveGrid(-1);
+        if (pressed('rb')) moveAboveGrid(1);
+        if (pressed('y')) openFocusedTrophies();
         if (pressed('start')) document.querySelector<HTMLButtonElement>('#open-settings')?.click();
       }
       // Directions move between cards, or between the controls of an open panel.
-      if (!waiting) {
+      if (!waiting && !answered) {
         const dir = ['left', 'right', 'up', 'down'].find((d) => down.has(d)) ?? '';
         if (dir && dir !== heldDir) {
           heldDir = dir;
@@ -246,7 +306,8 @@ export function initHubNavigation(): void {
     const d: Record<string, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
     const [dx, dy] = d[dir];
     const dialog = openDialog();
-    if (!dialog) moveFocus(dx, dy);
+    if (!dialog && dx && document.activeElement?.matches(ABOVE_GRID)) moveAboveGrid(dx);
+    else if (!dialog) moveFocus(dx, dy);
     else if (dy) movePanelFocus(dialog, dy);
     else adjustPanelControl(dx);
   };

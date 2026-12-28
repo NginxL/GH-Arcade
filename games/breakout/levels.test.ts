@@ -5,15 +5,20 @@ import {
   CUSTOM_LEVEL_KEY,
   emptyGrid,
   gridFromSaved,
+  gridToCode,
   gridToLayout,
   gridToSaved,
   layoutProblem,
+  levelQuery,
   LEVELS,
+  linkedLevel,
   loadCustomGrid,
   MAX_HP,
   MAX_ROWS,
   nextHp,
+  parseLevelCode,
   saveCustomGrid,
+  withoutLevel,
 } from './levels';
 import * as manifest from './trophies';
 import { exportBackup, mergeBackup } from '../../shared/backup';
@@ -147,15 +152,15 @@ describe('the saved custom level', () => {
 
   it('is listed for backups, and is not a best score', () => {
     expect(CUSTOM_LEVEL_KEY).toBe('breakout:custom-level');
-    expect(manifest.SAVE_KEYS[CUSTOM_LEVEL_KEY]).toBe('higher');
+    expect(manifest.SAVE_KEYS[CUSTOM_LEVEL_KEY]).toBe('device');
     expect(Object.keys(manifest)).not.toContain('BEST_KEYS');
   });
 
-  it('is carried by a backup, and a merge keeps the tougher brick of each cell', () => {
-    const storage = installMemoryStorage();
+  it('is carried by a backup, and a merge keeps the level drawn on this device', () => {
     const there = emptyGrid();
     there[0][0] = 1;
     there[0][1] = 3;
+    installMemoryStorage();
     saveCustomGrid(there);
     const backup = exportBackup();
     expect(backup.data[CUSTOM_LEVEL_KEY]).toEqual({ '0:0': 1, '0:1': 3 });
@@ -165,11 +170,94 @@ describe('the saved custom level', () => {
     here[5][5] = 1;
     saveCustomGrid(here);
     expect(mergeBackup(backup).ok).toBe(true);
-    expect(JSON.parse(storage.data.get(`gh-arcade:${CUSTOM_LEVEL_KEY}`)!)).toEqual({ '0:0': 2, '0:1': 3, '5:5': 1 });
-    const merged = emptyGrid();
-    merged[0][0] = 2;
-    merged[0][1] = 3;
-    merged[5][5] = 1;
-    expect(loadCustomGrid()).toEqual(merged);
+    expect(loadCustomGrid()).toEqual(here);
+
+    // Nothing drawn on this device: the level comes from the backup.
+    installMemoryStorage();
+    expect(mergeBackup(backup).ok).toBe(true);
+    expect(loadCustomGrid()).toEqual(there);
+  });
+});
+
+describe('level codes and links', () => {
+  const CODE_LEN = MAX_ROWS * COLS;
+
+  it('round-trips grids and built-in levels through 80 digits', () => {
+    const grid = emptyGrid();
+    grid[0][0] = 1;
+    grid[3][7] = 2;
+    grid[MAX_ROWS - 1][COLS - 1] = 3;
+    const code = gridToCode(grid);
+    expect(code).toHaveLength(CODE_LEN);
+    expect(code).toBe(gridToLayout(grid).join('').replace(/\./g, '0'));
+    expect(parseLevelCode(code)).toEqual({ ok: true, grid });
+
+    for (const [i, layout] of LEVELS.entries()) {
+      const builtIn = emptyGrid();
+      layout.forEach((row, r) => [...row].forEach((ch, c) => {
+        if (ch !== '.') builtIn[r][c] = Number(ch);
+      }));
+      expect(parseLevelCode(gridToCode(builtIn)), `level ${i + 1}`).toEqual({ ok: true, grid: builtIn });
+    }
+  });
+
+  it('rejects codes of the wrong length', () => {
+    for (const bad of ['', '1'.repeat(CODE_LEN - 1), '1'.repeat(CODE_LEN + 1)]) {
+      const parsed = parseLevelCode(bad);
+      expect(parsed.ok, String(bad.length)).toBe(false);
+      if (!parsed.ok) expect(parsed.reason).toMatch(/80 digits/);
+    }
+  });
+
+  it('rejects non-strings and wrong digits', () => {
+    for (const bad of [null, undefined, 123, {}, []]) {
+      expect(parseLevelCode(bad).ok).toBe(false);
+    }
+    const wrongChars = [
+      `4${'1'.repeat(CODE_LEN - 1)}`,
+      `9${'0'.repeat(CODE_LEN - 1)}`,
+      `.${'1'.repeat(CODE_LEN - 1)}`,
+      `x${'1'.repeat(CODE_LEN - 1)}`,
+      ` ${'1'.repeat(CODE_LEN - 1)}`,
+      `${'1'.repeat(CODE_LEN - 1)}\n`,
+    ];
+    for (const bad of wrongChars) {
+      const parsed = parseLevelCode(bad);
+      expect(parsed.ok, JSON.stringify(bad)).toBe(false);
+      if (!parsed.ok) expect(parsed.reason).toMatch(/0 to 3/);
+    }
+  });
+
+  it('rejects an empty level through layoutProblem', () => {
+    for (const bad of ['0'.repeat(CODE_LEN), gridToCode(emptyGrid())]) {
+      const parsed = parseLevelCode(bad);
+      expect(parsed.ok).toBe(false);
+      if (!parsed.ok) expect(parsed.reason).toMatch(/brick/);
+    }
+  });
+
+  it('rejects huge inputs', () => {
+    const parsed = parseLevelCode('1'.repeat(1_000_000));
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.reason).toMatch(/80 digits/);
+  });
+
+  it('reads and removes the level query parameter', () => {
+    const grid = emptyGrid();
+    grid[0][0] = 3;
+    const code = gridToCode(grid);
+    expect(linkedLevel('')).toBeNull();
+    expect(linkedLevel('?mode=daily')).toBeNull();
+    expect(linkedLevel(levelQuery(code))).toEqual({ ok: true, grid });
+    expect(linkedLevel(`?mode=daily&level=${code}`)).toEqual({ ok: true, grid });
+
+    for (const bad of ['?level=', '?level=bad', `?level=${'0'.repeat(CODE_LEN)}`, `?level=${'1'.repeat(100_000)}`]) {
+      expect(linkedLevel(bad)?.ok, bad).toBe(false);
+    }
+
+    expect(withoutLevel(`?mode=daily&level=${code}`)).toBe('?mode=daily');
+    expect(withoutLevel(levelQuery(code))).toBe('');
+    expect(withoutLevel('?mode=daily')).toBe('?mode=daily');
+    expect(withoutLevel('')).toBe('');
   });
 });

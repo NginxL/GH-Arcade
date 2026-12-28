@@ -1,0 +1,32 @@
+name: Game idea
+description: A new game for the arcade, or an idea for an existing game or the hub.
+title: "Idea: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are read, but support is best effort and not every idea is built.
+        New games start from the scaffolder (`npm run new-game`). See [CONTRIBUTING.md](https://github.com/TMHSDigital/GH-Arcade/blob/main/CONTRIBUTING.md) for setup and conventions.
+  - type: input
+    id: game
+    attributes:
+      label: New game or existing game
+      description: Write "new game", the name of an existing game, or "the hub".
+      placeholder: "New game, or Neon Stack"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is the idea?
+      description: For a new game, describe the core loop, goal and controls. For an existing game or the hub, describe what you would add or change.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else?
+      description: A similar game, how it could work on keyboard, gamepad and touch, or a rough sketch.
+    validations:
+      required: false

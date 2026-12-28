@@ -67,3 +67,10 @@ export function keyCodesOf(keys: readonly string[]): number[] {
     return code;
   });
 }
+
+const KEY_NAMES: Record<string, string> = { LEFT: '←', RIGHT: '→', UP: '↑', DOWN: '↓', FORWARD_SLASH: '/' };
+
+/** The names of a control's default keys for the settings screen: "C / Shift". */
+export function keyNames(keys: readonly (string | number)[]): string {
+  return keys.map((key) => KEY_NAMES[key] ?? String(key).charAt(0) + String(key).slice(1).toLowerCase()).join(' / ');
+}

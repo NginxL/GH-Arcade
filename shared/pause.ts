@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { clearRecentUnlocks } from './achievements';
+import { announce } from './announce';
 import type { ArcadeControls } from './controls';
 import { isTouchDevice } from './device';
-import { markRunStart } from './frame';
+import { markRunStart, notePlayedFrame } from './frame';
 import { type MenuItem, OptionMenu } from './menu';
+import { announcePause, PAUSE_REQUEST_EVENT } from './pause-events';
 import { hasEnded, restartDataFor, SCENE, setRestartData, toArcade } from './scenes';
 import {
   getSettings,
@@ -29,20 +31,29 @@ export interface PauseOptions {
   onChange?: (paused: boolean) => void;
   /** Data for "Restart"; defaults to whatever the scene was started with. */
   restartData?: object;
+  /** One more page, opened from the main one: phone controllers (shared/phone-menu.ts). */
+  page?: PausePage;
 }
 
-/** Window events linking the page's on-screen pause button to the game. */
-export const PAUSE_REQUEST_EVENT = 'arcade:toggle-pause';
-export const PAUSE_STATE_EVENT = 'arcade:pause-state';
+/** A page that a game adds to the pause menu. */
+export interface PausePage {
+  /** Its option on the main page, and its title. */
+  label: string;
+  /** Draws the page hidden, for every player's controls. `pause.open` pauses the game on it, if the game can be paused. */
+  create(
+    controls: ArcadeControls<string>[],
+    pause: { open(): boolean; back(): void; resume(): void },
+  ): { objects: Phaser.GameObjects.GameObject[]; show(on: boolean): void };
+}
 
 /** Shown on the settings page while the game is slowed: a run played that way is an assisted one. */
 export const ASSIST_HINT = 'ASSIST RUNS SET NO RECORDS, DAILY RESULTS OR TROPHIES';
 
 /** The pages of the pause overlay; 'none' while the game is running. */
-type Page = 'main' | 'settings' | 'touch' | 'none';
+type Page = 'main' | 'settings' | 'touch' | 'extra' | 'none';
 
 /**
- * Standard pause and mute behaviour: P / Esc / Start (or the on-screen pause button) toggle pause,
+ * Standard pause and mute behavior: P / Esc / Start (or the on-screen pause button) toggle pause,
  * M / Back toggle mute, and the game pauses itself when the tab or window is hidden, loses focus,
  * or a gamepad disconnects.
  * Pausing freezes physics, tweens and timers and shows a menu: Resume, Restart, Settings, Main menu,
@@ -61,6 +72,8 @@ export class PauseController {
   private readonly settingsMenu: OptionMenu;
   /** Options for the on-screen controls; only built where there is a touch screen. */
   private readonly touchMenu?: OptionMenu;
+  /** The page the game added, if any (PauseOptions.page). */
+  private readonly extra?: ReturnType<PausePage['create']>;
   private readonly title: Phaser.GameObjects.Text;
   private readonly hint: Phaser.GameObjects.Text;
   private readonly resumeHint: string;
@@ -100,6 +113,7 @@ export class PauseController {
             scene.scene.restart(restartData);
           }),
       },
+      ...(opts.page ? [{ label: opts.page.label, onSelect: () => this.showPage('extra') }] : []),
       { label: 'SETTINGS', onSelect: () => this.showPage('settings') },
       { label: 'MAIN MENU', onSelect: () => leave(() => scene.scene.start(SCENE.menu)) },
       { label: 'ARCADE', onSelect: () => leave(toArcade) },
@@ -143,11 +157,20 @@ export class PauseController {
       });
       this.touchMenu.setVisible(false);
     }
+    this.extra = opts.page?.create(all, {
+      open: () => {
+        if (!this.paused) this.toggle();
+        if (this.paused) this.showPage('extra');
+        return this.paused;
+      },
+      back: () => this.showPage('main'),
+      resume: () => this.toggle(true),
+    });
     // Names the gamepad button the player chose for Pause, like the key beside it.
     this.resumeHint = `${this.label('pause')} / ${padButtonLabel(padButtonFor('pause')).toUpperCase()} TO RESUME`;
     this.hint = neonText(scene, width / 2, height / 2 + 170, this.resumeHint, 10, NEON.white).setAlpha(0.6);
     this.overlay = scene.add
-      .container(0, 0, [dim, this.title, this.hint, ...this.menu.objects, ...this.settingsMenu.objects, ...(this.touchMenu?.objects ?? [])])
+      .container(0, 0, [dim, this.title, this.hint, ...this.menu.objects, ...this.settingsMenu.objects, ...(this.touchMenu?.objects ?? []), ...(this.extra?.objects ?? [])])
       .setDepth(1000)
       .setVisible(false);
     this.muteText = scene.add
@@ -157,6 +180,10 @@ export class PauseController {
     this.updateMuteText();
 
     // In local multiplayer every player can pause or mute.
+    const onPreUpdate = (_time: number, deltaMs: number) => {
+      // Physics and timers run before the update listener can handle a pause key.
+      if (!this.paused && !hasEnded(scene)) notePlayedFrame(deltaMs);
+    };
     const onUpdate = () => {
       if (all.some((c) => c.justPressed('pause'))) this.toggle();
       if (all.some((c) => c.justPressed('mute'))) {
@@ -176,6 +203,7 @@ export class PauseController {
       this.resuming = false;
     };
     // scene.events outlives a scene restart, so every listener added here is removed on shutdown.
+    scene.events.on(Phaser.Scenes.Events.PRE_UPDATE, onPreUpdate);
     scene.events.on(Phaser.Scenes.Events.UPDATE, onUpdate);
     scene.events.on(Phaser.Scenes.Events.POST_UPDATE, onPostUpdate);
     scene.game.events.on(Phaser.Core.Events.BLUR, onBlur);
@@ -183,16 +211,17 @@ export class PauseController {
     window.addEventListener(PAUSE_REQUEST_EVENT, onRequest);
     window.addEventListener('gamepaddisconnected', onPadLost);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      scene.events.off(Phaser.Scenes.Events.PRE_UPDATE, onPreUpdate);
       scene.events.off(Phaser.Scenes.Events.UPDATE, onUpdate);
       scene.events.off(Phaser.Scenes.Events.POST_UPDATE, onPostUpdate);
       scene.game.events.off(Phaser.Core.Events.BLUR, onBlur);
       scene.game.events.off(Phaser.Core.Events.HIDDEN, onBlur);
       window.removeEventListener(PAUSE_REQUEST_EVENT, onRequest);
       window.removeEventListener('gamepaddisconnected', onPadLost);
-      window.dispatchEvent(new CustomEvent(PAUSE_STATE_EVENT, { detail: { paused: false, available: false } }));
+      announcePause({ paused: false, available: false });
     });
     // Let the page's pause button know a pausable game is running.
-    window.dispatchEvent(new CustomEvent(PAUSE_STATE_EVENT, { detail: { paused: false, available: true } }));
+    announcePause({ paused: false, available: true });
   }
 
   /**
@@ -221,7 +250,7 @@ export class PauseController {
     this.overlay.setVisible(this.paused);
     // Always open on the main page, and switch both pages off when resuming.
     this.showPage(this.paused ? 'main' : 'none');
-    window.dispatchEvent(new CustomEvent(PAUSE_STATE_EVENT, { detail: { paused: this.paused, available: true } }));
+    announcePause({ paused: this.paused, available: true });
     this.opts.onChange?.(this.paused);
   }
 
@@ -230,10 +259,15 @@ export class PauseController {
     const main = page === 'main';
     const settings = page === 'settings';
     const touch = page === 'touch';
+    const extra = page === 'extra';
+    const title = touch ? 'TOUCH CONTROLS' : settings ? 'SETTINGS' : extra ? this.opts.page!.label : 'PAUSED';
+    // Before the menu below says which option it is on.
+    announce(page === 'none' ? 'RESUMED' : title);
     // Disable before enabling, so the newly shown page starts with a clean selection.
     if (!main) this.menu.setEnabled(false);
     if (!settings) this.settingsMenu.setEnabled(false);
     if (!touch) this.touchMenu?.setEnabled(false);
+    this.extra?.show(extra);
     this.menu.setVisible(main);
     this.settingsMenu.setVisible(settings);
     this.touchMenu?.setVisible(touch);
@@ -246,8 +280,8 @@ export class PauseController {
       this.refreshTouch();
       this.touchMenu?.setEnabled(true);
     }
-    this.title.setText(touch ? 'TOUCH CONTROLS' : settings ? 'SETTINGS' : 'PAUSED');
-    this.hint.setText(touch ? 'SIZE AND LAYOUT CHANGE WHEN THE GAME RESTARTS' : settings ? this.settingsHint() : this.resumeHint);
+    this.title.setText(title);
+    this.hint.setText(touch ? 'SIZE AND LAYOUT CHANGE WHEN THE GAME RESTARTS' : settings ? this.settingsHint() : extra ? '' : this.resumeHint);
   }
 
   /** What the settings page says under its options: what a slowed game costs, once the game is slowed. */

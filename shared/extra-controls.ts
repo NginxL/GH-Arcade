@@ -1,9 +1,10 @@
 import { GAMES } from '../games/registry';
 import type { Binding } from './controls';
-import { keyCodeOf } from './default-keys';
+import { keyCodeOf, keyNames } from './default-keys';
 import { gameModules } from './game-manifests';
+import { ownControls } from './own-controls';
 
-export { keyCodeOf };
+export { keyCodeOf, keyNames };
 
 /**
  * The controls a game adds beside the shared actions (Stack's rotate and hold, Pinball's flippers).
@@ -24,8 +25,9 @@ export interface ExtraUse {
   control: string;
 }
 
-/** One game's extras: its title and its controls by name. */
+/** One game's extras: its title and its controls by name, as the game lists them. */
 export interface GameExtras {
+  slug: string;
   game: string;
   controls: Record<string, ExtraControl>;
 }
@@ -34,11 +36,12 @@ const perGame = import.meta.glob<{ EXTRA_CONTROLS: Record<string, ExtraControl> 
 const titles = new Map(GAMES.map((g) => [g.slug, g.title]));
 
 /** Every game's extra controls, in the order of the game folders. */
-export const GAME_EXTRAS: GameExtras[] = gameModules(perGame).map(({ slug, mod }) => ({ game: titles.get(slug) ?? slug, controls: mod.EXTRA_CONTROLS }));
+export const GAME_EXTRAS: GameExtras[] = gameModules(perGame).map(({ slug, mod }) => ({ slug, game: titles.get(slug) ?? slug, controls: mod.EXTRA_CONTROLS }));
 
 function usesOf(matches: (control: ExtraControl) => boolean, extras: GameExtras[]): ExtraUse[] {
-  return extras.flatMap(({ game, controls }) =>
-    Object.values(controls)
+  return extras.flatMap(({ slug, game, controls }) =>
+    // With the player's own keys and buttons in place of the defaults they replaced.
+    Object.values(ownControls(slug, controls))
       .filter(matches)
       .map((control) => ({ game, control: control.label })),
   );

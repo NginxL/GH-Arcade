@@ -220,3 +220,47 @@ export function gravitySteps(banked: number, seconds: number, interval: number):
   const steps = Math.floor(total / interval);
   return { steps, banked: total - steps * interval };
 }
+
+/** A grounded piece locks after this long without moving. */
+export const LOCK_DELAY_MS = 500;
+/** Moves or rotations that can reset the lock timer before it locks anyway. */
+export const MAX_LOCK_RESETS = 15;
+
+/**
+ * When the piece in play locks: once it has been on the ground for LOCK_DELAY_MS. A move or a turn
+ * starts that time again, but only MAX_LOCK_RESETS times until the piece reaches a new lowest row.
+ */
+export class LockDelay {
+  /** Time on the ground so far, in milliseconds. */
+  timer = 0;
+  private resets = 0;
+
+  /** For a piece that enters at row `lowestY`. */
+  constructor(private lowestY: number) {}
+
+  /** The piece is at row `y` now. A new lowest row starts everything again. */
+  reached(y: number): void {
+    if (y <= this.lowestY) return;
+    this.lowestY = y;
+    this.resets = 0;
+    this.timer = 0;
+  }
+
+  /** The player moved or turned the piece. */
+  manipulated(): void {
+    if (this.resets >= MAX_LOCK_RESETS) return;
+    this.timer = 0;
+    this.resets++;
+  }
+
+  /** After a frame. Returns true when the piece locks. */
+  tick(grounded: boolean, deltaMs: number): boolean {
+    if (grounded) {
+      this.timer += deltaMs;
+      return this.timer >= LOCK_DELAY_MS;
+    }
+    // A turn against the floor lifts the piece for a moment. Out of resets, that must not start the time again.
+    if (this.resets < MAX_LOCK_RESETS) this.timer = 0;
+    return false;
+  }
+}

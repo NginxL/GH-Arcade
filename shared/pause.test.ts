@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type Phaser from 'phaser';
 import type { ArcadeControls } from './controls';
 import type { MenuItem } from './menu';
-import type { PauseOptions } from './pause';
+import type { PauseOptions, PausePage } from './pause';
 import type { Settings } from './settings';
 import { FakeEmitter, FakeGameObject, installMemoryStorage } from './test-utils';
 
 vi.mock('phaser', async () => (await import('./test-utils')).phaserMock());
 vi.mock('./achievements', () => ({ clearRecentUnlocks: vi.fn() }));
-vi.mock('./device', () => ({ isTouchDevice: () => false }));
+const touch = { value: false };
+vi.mock('./device', () => ({ isTouchDevice: () => touch.value }));
 // The scene counts as ended while this is set, as after endRun().
 const ended = { value: false };
 vi.mock('./scenes', () => ({
@@ -59,6 +60,7 @@ vi.mock('./menu', () => {
 afterEach(() => {
   vi.unstubAllGlobals();
   ended.value = false;
+  touch.value = false;
 });
 
 interface StubMenu {
@@ -75,7 +77,8 @@ async function setup(opts: PauseOptions = {}, settings: Partial<Settings> = {}, 
   vi.stubGlobal('window', win);
   vi.resetModules();
   (await import('./settings')).updateSettings(settings);
-  const { PauseController, PAUSE_REQUEST_EVENT, PAUSE_STATE_EVENT } = await import('./pause');
+  const { PauseController } = await import('./pause');
+  const { PAUSE_REQUEST_EVENT, PAUSE_STATE_EVENT } = await import('./pause-events');
   const menus = ((await import('./menu')).OptionMenu as unknown as { instances: StubMenu[] }).instances;
   // The stand-in outlives a module reset, so start each test with no menus from the one before.
   menus.length = 0;
@@ -110,7 +113,7 @@ async function setup(opts: PauseOptions = {}, settings: Partial<Settings> = {}, 
   const pressed = new Set<string>();
   const controls = { seated: false, justPressed: (name: string) => pressed.has(name) } as unknown as ArcadeControls<string>;
   const pause = new PauseController(scene, controls, opts);
-  const [main, settingsMenu] = menus;
+  const [main, settingsMenu, touchMenu] = menus;
 
   return {
     pause,
@@ -121,12 +124,17 @@ async function setup(opts: PauseOptions = {}, settings: Partial<Settings> = {}, 
     sceneCalls,
     main,
     settingsMenu,
-    /** One scene update with these actions just pressed, then the end of the frame. */
+    touchMenu,
+    /** Model Phaser's order: preupdate, physics/clock listeners, update and custom game logic. */
     frame(...names: string[]) {
       names.forEach((n) => pressed.add(n));
-      events.emit('update');
+      events.emit('preupdate', 0, 16);
+      const physicsCouldStep = !time.paused;
+      events.emit('update', 0, 16);
+      const gameCouldStep = !pause.isPaused;
       pressed.clear();
       events.emit('postupdate');
+      return { physicsCouldStep, gameCouldStep };
     },
     endFrame: () => events.emit('postupdate'),
     blur: () => gameEvents.emit('blur'),
@@ -314,6 +322,50 @@ describe('the pause menu', () => {
     expect(settingsMenu).toMatchObject({ enabled: false, visible: false });
   });
 
+  it('changes sound, motion, colors and rumble both ways', async () => {
+    const { settingsMenu, choose } = await setup();
+    const { getSettings } = await import('./settings');
+    const before = { ...getSettings() };
+    for (const [option, index, label] of [
+      ['SOUND', 1, 'SOUND  OFF'],
+      ['MOTION', 2, 'MOTION  REDUCED'],
+      ['COLORS', 3, 'COLORS  COLORBLIND'],
+      ['RUMBLE', 4, 'RUMBLE  OFF'],
+    ] as const) {
+      choose(settingsMenu, option);
+      expect(settingsMenu.labels[index]).toBe(label);
+      expect(getSettings()).not.toEqual(before);
+      choose(settingsMenu, option);
+      expect(getSettings()).toEqual(before);
+    }
+  });
+
+  it('offers the touch controls page only on a touch screen', async () => {
+    const { settingsMenu, touchMenu } = await setup();
+    expect(settingsMenu.labels).not.toContain('TOUCH CONTROLS');
+    expect(touchMenu).toBeUndefined();
+  });
+
+  it('changes the size, layout and vibration of the touch controls, and goes back to the settings', async () => {
+    touch.value = true;
+    const { pause, main, settingsMenu, touchMenu, choose } = await setup();
+    const { getSettings } = await import('./settings');
+    pause.toggle();
+    choose(main, 'SETTINGS');
+    choose(settingsMenu, 'TOUCH CONTROLS');
+    expect(touchMenu).toMatchObject({ enabled: true, visible: true });
+    expect(settingsMenu).toMatchObject({ enabled: false, visible: false });
+    expect(touchMenu.labels).toEqual(['BUTTONS  100%', 'LAYOUT  RIGHT-HANDED', 'VIBRATION  ON', 'BACK']);
+    choose(touchMenu, 'BUTTONS');
+    choose(touchMenu, 'LAYOUT');
+    choose(touchMenu, 'VIBRATION');
+    expect(touchMenu.labels).toEqual(['BUTTONS  110%', 'LAYOUT  LEFT-HANDED', 'VIBRATION  OFF', 'BACK']);
+    expect(getSettings().touch).toEqual({ scale: 1.1, mirrored: true, haptics: false });
+    choose(touchMenu, 'BACK');
+    expect(settingsMenu).toMatchObject({ enabled: true, visible: true });
+    expect(touchMenu).toMatchObject({ enabled: false, visible: false });
+  });
+
   it('steps the volume up by a fifth, wrapping to 0 after 100%', async () => {
     const { settingsMenu, choose, volume } = await setup({}, { volume: 0.8 });
     choose(settingsMenu, 'VOLUME');
@@ -351,14 +403,40 @@ describe('the pause menu', () => {
     expect(hint().text).not.toBe(ASSIST_HINT);
   });
 
+  it('cycling SPEED while paused and resuming at full speed does not mark the run', async () => {
+    const { pause, main, settingsMenu, choose, frame: tick } = await setup();
+    const frame = await import('./frame');
+    (await import('./settings')).onSettingsChange((s) => frame.setGameSpeed(s.gameSpeed));
+    frame.markRunStart();
+    pause.toggle();
+    choose(main, 'SETTINGS');
+    for (let i = 0; i < 3; i++) {
+      choose(settingsMenu, 'SPEED');
+      tick();
+    }
+    choose(settingsMenu, 'BACK');
+    choose(main, 'RESUME');
+    tick();
+    expect(frame.gameSpeed()).toBe(1);
+    expect(frame.runAssisted()).toBe(false);
+  });
+
   it('a slowed run is an assisted one until RESTART begins a new run at full speed', async () => {
-    const { pause, main, settingsMenu, choose } = await setup();
+    const { pause, main, settingsMenu, choose, frame: tick } = await setup();
     const frame = await import('./frame');
     // The game shell keeps the frame speed in step with the setting; here the test stands in for it.
     (await import('./settings')).onSettingsChange((s) => frame.setGameSpeed(s.gameSpeed));
     frame.markRunStart();
     pause.toggle();
     choose(settingsMenu, 'SPEED');
+    expect(frame.runAssisted()).toBe(false);
+    choose(settingsMenu, 'BACK');
+    expect(tick('pause')).toEqual({ physicsCouldStep: false, gameCouldStep: false });
+    expect(frame.runAssisted()).toBe(false);
+    expect(tick()).toEqual({ physicsCouldStep: true, gameCouldStep: true });
+    expect(frame.runAssisted()).toBe(true);
+
+    pause.toggle();
     choose(settingsMenu, 'SPEED');
     choose(settingsMenu, 'SPEED');
     expect(frame.gameSpeed()).toBe(1);
@@ -367,12 +445,24 @@ describe('the pause menu', () => {
     expect(frame.runAssisted()).toBe(false);
   });
 
+  it('counts an already simulated slow frame when the pause key stops its custom update', async () => {
+    const { frame: tick } = await setup();
+    const frame = await import('./frame');
+    frame.markRunStart();
+    frame.setGameSpeed(0.7);
+
+    expect(tick('pause')).toEqual({ physicsCouldStep: true, gameCouldStep: false });
+    expect(frame.runAssisted()).toBe(true);
+  });
+
   it('RESTART while slowed begins another assisted run', async () => {
-    const { pause, main, choose } = await setup({}, { gameSpeed: 0.7 });
+    const { pause, main, choose, frame: tick } = await setup({}, { gameSpeed: 0.7 });
     const frame = await import('./frame');
     frame.setGameSpeed(0.7);
     pause.toggle();
     choose(main, 'RESTART');
+    expect(frame.runAssisted()).toBe(false);
+    tick();
     expect(frame.runAssisted()).toBe(true);
   });
 
@@ -385,6 +475,34 @@ describe('the pause menu', () => {
     choose(main, 'SETTINGS');
     frame('mute');
     expect(sfx.isMuted()).toBe(false);
+  });
+
+  it('shows a page the game adds, from its option or when the page asks for it', async () => {
+    const show = vi.fn();
+    let ask!: Parameters<PausePage['create']>[1];
+    const page: PausePage = { label: 'PHONE FOR P2', create: (_controls, api) => ((ask = api), { objects: [], show }) };
+    let canPause = true;
+    const { pause, main, choose, frame } = await setup({ page, canPause: () => canPause });
+    expect(main.labels).toEqual(['RESUME', 'RESTART', 'PHONE FOR P2', 'SETTINGS', 'MAIN MENU', 'ARCADE']);
+    pause.toggle();
+    expect(show).toHaveBeenLastCalledWith(false);
+    choose(main, 'PHONE FOR P2');
+    expect(show).toHaveBeenLastCalledWith(true);
+    expect(main.visible).toBe(false);
+    ask.back();
+    expect(show).toHaveBeenLastCalledWith(false);
+    expect(main).toMatchObject({ enabled: true, visible: true });
+    ask.resume();
+    frame();
+    expect(pause.isPaused).toBe(false);
+
+    canPause = false;
+    expect(ask.open()).toBe(false);
+    expect(show).toHaveBeenLastCalledWith(false);
+    canPause = true;
+    expect(ask.open()).toBe(true);
+    expect(pause.isPaused).toBe(true);
+    expect(show).toHaveBeenLastCalledWith(true);
   });
 });
 
