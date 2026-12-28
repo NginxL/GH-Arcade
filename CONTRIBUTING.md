@@ -2,6 +2,8 @@
 
 New games, level designs and bug fixes are welcome. For a security problem, see [SECURITY.md](SECURITY.md) instead of opening an issue.
 
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Getting set up
 
 You need Node 22.13 or newer.

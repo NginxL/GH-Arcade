@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/TMHSDigital/GH-Arcade/security/advisories/new
+    about: Report it privately here. If that option is unavailable, open an issue asking only for a private way to get in touch, with no details.
