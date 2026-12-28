@@ -1,10 +1,10 @@
 import { GAMES } from '../games/registry';
 import type { Binding } from './controls';
-import { keyCodeOf } from './default-keys';
+import { keyCodeOf, keyNames } from './default-keys';
 import { gameModules } from './game-manifests';
 import { ownControls } from './own-controls';
 
-export { keyCodeOf };
+export { keyCodeOf, keyNames };
 
 /**
  * The controls a game adds beside the shared actions (Stack's rotate and hold, Pinball's flippers).
@@ -55,13 +55,6 @@ export function extraKeyUses(code: number, extras: GameExtras[] = GAME_EXTRAS): 
 /** The game controls that a gamepad button already works. */
 export function extraButtonUses(button: number, extras: GameExtras[] = GAME_EXTRAS): ExtraUse[] {
   return usesOf((control) => (control.buttons ?? []).includes(button), extras);
-}
-
-const KEY_NAMES: Record<string, string> = { LEFT: '←', RIGHT: '→', UP: '↑', DOWN: '↓', FORWARD_SLASH: '/' };
-
-/** The names of a control's default keys for the settings screen: "C / Shift". */
-export function keyNames(keys: readonly (string | number)[]): string {
-  return keys.map((key) => KEY_NAMES[key] ?? String(key).charAt(0) + String(key).slice(1).toLowerCase()).join(' / ');
 }
 
 /** "Neon Pinball (Left flipper) and Neon Stack (Hold)", for a note on the settings screen. */

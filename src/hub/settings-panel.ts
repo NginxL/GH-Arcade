@@ -1,6 +1,7 @@
 import { isTouchDevice } from '../../shared/device';
 import { cssColor, PALETTES } from '../../shared/palette';
 import {
+  ACTION_NAMES,
   DEFAULT_KEY_LABELS,
   DEFAULT_SEAT_KEY_LABELS,
   getSettings,
@@ -20,7 +21,7 @@ import {
   updateSettings,
 } from '../../shared/settings';
 
-import { ACTION_NAMES, keyAssignMessage, seatKeyAssignMessage, seatUseName } from './binding-decisions';
+import { keyAssignMessage, seatKeyAssignMessage, seatUseName } from './binding-decisions';
 import { replaceKeepingFocus } from './keep-focus';
 import { REBIND_EVENT } from './pad-press';
 

@@ -1,8 +1,10 @@
 import { extraButtonUses, extraKeyUses, extraUsesText, GAME_EXTRAS, type GameExtras, keyCodeOf } from '../../shared/extra-controls';
 import { ownControls } from '../../shared/own-controls';
 import {
+  ACTION_NAMES,
   DEFAULT_KEY_LABELS,
   getSettings,
+  isSharedAction,
   keyClash,
   keyCodesFor,
   type KeyBinding,
@@ -17,20 +19,6 @@ import {
   seatKeyUse,
   type SeatKeyUse,
 } from '../../shared/settings';
-
-/** Pause and Mute: the actions every game answers to, whatever else its keys and buttons do. */
-export const isSharedAction = (action: RebindableAction): boolean => action === 'pause' || action === 'mute';
-
-export const ACTION_NAMES: Record<RebindableAction, string> = {
-  left: 'Move left',
-  right: 'Move right',
-  up: 'Up / jump / thrust',
-  down: 'Down / slide / soft drop',
-  action: 'Action (launch, fire, jump)',
-  alt: 'Alternate (warp, slide)',
-  pause: 'Pause',
-  mute: 'Mute',
-};
 
 /** Keys that cannot be bound: Tab moves focus, and these modifiers and system keys belong to the browser or OS. */
 const UNBINDABLE = new Set(['Tab', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'CapsLock', 'ContextMenu', 'Unidentified', 'Dead', 'Process']);

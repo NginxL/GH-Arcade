@@ -1,4 +1,5 @@
 import {
+  ACTION_NAMES,
   getSettings,
   onSettingsChange,
   padButtonFor,
@@ -8,7 +9,7 @@ import {
   type RebindableAction,
   updateSettings,
 } from '../../shared/settings';
-import { ACTION_NAMES, padAssignMessage } from './binding-decisions';
+import { padAssignMessage } from './binding-decisions';
 import { replaceKeepingFocus } from './keep-focus';
 import { REBIND_EVENT, waitForPadButton } from './pad-press';
 

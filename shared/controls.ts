@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DEFAULT_KEYS } from './default-keys';
 import { playRumble, STICK_PRESS } from './gamepad';
-import { DEFAULT_PAD_BUTTONS, getSettings, type RebindableAction, seatKeyCodesFor, sharedKeyCodes } from './settings';
+import { DEFAULT_PAD_BUTTONS, getSettings, isSharedAction, type RebindableAction, seatKeyCodesFor, sharedKeyCodes } from './settings';
 
 /** The index of the gamepad each seat has, for each running scene. */
 const seatPads = new WeakMap<Phaser.Scene, { 1?: number; 2?: number }>();
@@ -111,7 +111,7 @@ export class ArcadeControls<Extra extends string = never> {
     const { bindings: custom, padBindings } = getSettings();
     for (const [name, b] of Object.entries(DEFAULT_BINDINGS) as [DefaultAction, Binding][]) {
       const keys = this.options.player
-        ? name === 'pause' || name === 'mute'
+        ? isSharedAction(name)
           ? sharedKeyCodes(name)
           : seatKeyCodesFor(this.options.player, name)
         : custom[name]

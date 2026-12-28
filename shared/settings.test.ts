@@ -318,6 +318,18 @@ describe('key helpers', () => {
     expect(settings.sharedKeyLabel('mute')).toBe('M');
     expect(settings.keyLabel('mute')).toBe('W');
   });
+
+  it('re-exports key-binding rules, shared actions and action names from key-bindings', async () => {
+    installMemoryStorage();
+    installWindow();
+    const { settings } = await freshModules();
+    const keyBindings = await import('./key-bindings');
+    expect(settings.keyCodesFor).toBe(keyBindings.keyCodesFor);
+    expect(settings.SHARED_ACTIONS).toEqual(['pause', 'mute']);
+    expect(settings.REBINDABLE.filter((action) => settings.isSharedAction(action))).toEqual([...settings.SHARED_ACTIONS]);
+    expect(settings.REBINDABLE.filter((action) => !settings.isSharedAction(action))).toEqual([...settings.SEAT_ACTIONS]);
+    expect(Object.keys(settings.ACTION_NAMES)).toEqual([...settings.REBINDABLE]);
+  });
 });
 
 describe('gamepad bindings', () => {
