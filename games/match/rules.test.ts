@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   allMoves,
   areAdjacent,
@@ -25,8 +25,9 @@ import {
   stepPoints,
   swapGems,
 } from './rules';
-import { parseBests, withScore } from './best';
+import { loadBests, MODE_BEST_KEY, parseBests, recordModeScore } from './best';
 import { createRng } from '../../shared/rng';
+import { installMemoryStorage } from '../../shared/test-utils';
 
 /** Always the first color, for refills whose colors a test does not care about. */
 const zero = () => 0;
@@ -368,16 +369,27 @@ describe('reshuffle', () => {
 });
 
 describe('mode bests', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('reads only well-formed scores', () => {
     expect(parseBests(null)).toEqual({ timed: 0, moves: 0 });
     expect(parseBests([1, 2])).toEqual({ timed: 0, moves: 0 });
     expect(parseBests({ timed: 120, moves: 'x' })).toEqual({ timed: 120, moves: 0 });
+    expect(parseBests({ timed: 12.5, moves: -5, other: 9 })).toEqual({ timed: 12.5, moves: 0 });
+    expect(parseBests({ timed: 0, moves: Infinity })).toEqual({ timed: 0, moves: 0 });
+    expect(parseBests({ timed: NaN })).toEqual({ timed: 0, moves: 0 });
   });
 
-  it('keeps the higher score per mode', () => {
-    const start = { timed: 500, moves: 300 };
-    expect(withScore(start, 'timed', 400)).toEqual({ bests: start, isBest: false });
-    expect(withScore(start, 'timed', 500).isBest).toBe(false);
-    expect(withScore(start, 'moves', 301)).toEqual({ bests: { timed: 500, moves: 301 }, isBest: true });
+  it('saves a higher score per mode and reads malformed saves as zero', () => {
+    const storage = installMemoryStorage({ [`gh-arcade:${MODE_BEST_KEY}`]: '[1,2' });
+    expect(loadBests()).toEqual({ timed: 0, moves: 0 });
+    expect(recordModeScore('timed', 0)).toBe(false);
+    expect(recordModeScore('timed', -5)).toBe(false);
+    expect(storage.data.get(`gh-arcade:${MODE_BEST_KEY}`)).toBe('[1,2');
+    expect(recordModeScore('moves', 301.5)).toBe(true);
+    expect(storage.data.get(`gh-arcade:${MODE_BEST_KEY}`)).toBe('{"timed":0,"moves":301.5}');
+    expect(recordModeScore('moves', 301.5)).toBe(false);
+    expect(recordModeScore('moves', 200)).toBe(false);
+    expect(loadBests()).toEqual({ timed: 0, moves: 301.5 });
   });
 });

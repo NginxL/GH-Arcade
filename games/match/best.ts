@@ -1,5 +1,4 @@
-import { countsAsRecord } from '../../shared/frame';
-import { isRecord, loadJSON, savedNumber, saveJSON } from '../../shared/storage';
+import { bestRecords } from '../../shared/best-times';
 
 /**
  * Best score per mode. The arcade keeps one best score per game (shown on the hub and the game-over
@@ -11,30 +10,7 @@ export const MODES: readonly Mode[] = ['timed', 'moves'];
 
 export type ModeBests = Record<Mode, number>;
 
-/** Listed in trophies.ts as a BEST_KEY, so the hub's "reset best scores" clears it. */
+/** Listed in trophies.ts as a BEST_KEY and a SAVE_KEY, so it is reset and backed up with the other bests. */
 export const MODE_BEST_KEY = 'match:mode-best';
-const KEY = MODE_BEST_KEY;
 
-/** Reads a saved value, keeping only well-formed scores, so stale or hand-edited data cannot throw. */
-export function parseBests(raw: unknown): ModeBests {
-  const data = isRecord(raw) ? raw : {};
-  return { timed: savedNumber(data.timed), moves: savedNumber(data.moves) };
-}
-
-/** The bests after a run in `mode` scored `score`, and whether that run set a new one. */
-export function withScore(bests: ModeBests, mode: Mode, score: number): { bests: ModeBests; isBest: boolean } {
-  const isBest = score > bests[mode];
-  return { bests: isBest ? { ...bests, [mode]: score } : bests, isBest };
-}
-
-export function loadBests(): ModeBests {
-  return parseBests(loadJSON<unknown>(KEY, {}));
-}
-
-/** Saves the run's score if it beats the mode's best. Returns true for a new best. */
-export function recordModeScore(mode: Mode, score: number): boolean {
-  if (!countsAsRecord()) return false;
-  const { bests, isBest } = withScore(loadBests(), mode, score);
-  if (isBest) saveJSON(KEY, bests);
-  return isBest;
-}
+export const { parse: parseBests, load: loadBests, save: recordModeScore } = bestRecords(MODE_BEST_KEY, MODES, 'higher');
