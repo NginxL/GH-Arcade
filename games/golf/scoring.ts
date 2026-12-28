@@ -98,6 +98,11 @@ export function parsePlayers(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_PLAYERS ? value : 1;
 }
 
+/** True for a solo round: trophies and bests apply only when one player plays. */
+export function soloRound(players: number): boolean {
+  return players === 1;
+}
+
 /** The short name of a player on the HUD and the card: P1 for player index 0. */
 export function playerLabel(player: number): string {
   return `P${player + 1}`;

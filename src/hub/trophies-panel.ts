@@ -2,7 +2,7 @@ import { GAMES } from '../../games/registry';
 import { askToConfirm } from './confirm';
 import { escapeHtml } from './html';
 import { afterJump } from './navigation';
-import { getAssistScores, getCounter, getStats, getTopScores, isUnlocked, resetTrophies, TROPHIES, unlockedAt, unplayedGames } from '../../shared/achievements';
+import { type GameStats, getAssistScores, getCounter, getStats, getTopScores, isUnlocked, resetTrophies, type TopScore, TROPHIES, type Trophy, unlockedAt, unplayedGames } from '../../shared/achievements';
 import { canReplay, missedDays, pastDailyHref } from './past-dailies';
 import { dailiesTodayText } from './dailies-today';
 import { arcadeDailyStreak, dailiesPlayed, DAILY_TAG, dailySeed, dailyStreak, getDailyHistory } from '../../shared/rng';
@@ -23,18 +23,28 @@ function replayLink(game: string, day: string): string {
   return `<a href="${escapeHtml(pastDailyHref(game, day))}" title="Replay ${name}: not counted toward today's result or the streak">${name}</a>`;
 }
 
+export interface TrophySectionData {
+  title: string;
+  stats: GameStats;
+  trophies: readonly Trophy[];
+  unlocked: Readonly<Record<string, number>>;
+  counters: Readonly<Record<string, number>>;
+  topScores: readonly TopScore[];
+  assistScores: readonly TopScore[];
+  daily?: { history: Readonly<Record<string, number>>; streak: number; today: string };
+  arcadeDaily?: { total: number; played: number; streak: number };
+  games?: { total: number; played: number };
+}
+
 /**
  * A game's daily challenge lines: the current streak and its most recent results, then the days of
  * the last week it missed. Every earlier day that can still be opened is a link to its replay.
  * Nothing for a game that has never been played.
  */
-function dailyLine(game: string): string {
-  if (!dailyGames.has(game)) return '';
-  const history = getDailyHistory(game);
+function dailyLine(game: string, plays: number, daily: NonNullable<TrophySectionData['daily']>): string {
+  const { history, streak, today } = daily;
   const days = Object.keys(history).sort().reverse().slice(0, DAILY_SHOWN);
-  if (!days.length && !getStats(game).plays) return '';
-  const today = dailySeed();
-  const streak = dailyStreak(game);
+  if (!days.length && !plays) return '';
   const results = days
     .map((day) => `${canReplay(day, today) ? replayLink(game, day) : escapeHtml(shortDay(day))} <strong>${history[day].toLocaleString()}</strong>`)
     .join(' · ');
@@ -47,12 +57,58 @@ function dailyLine(game: string): string {
 }
 
 /** The Arcade section's line about daily play across every game: today's count and the arcade-wide streak. */
-function arcadeDailyLine(): string {
-  if (!dailyGames.size) return '';
-  const slugs = [...dailyGames];
-  const streak = arcadeDailyStreak(slugs);
-  const today = dailiesTodayText({ total: slugs.length, played: dailiesPlayed(slugs).length });
-  return `<p class="daily-history">${escapeHtml(today)}${streak > 1 ? `, a daily ${streak} days in a row` : ''}</p>`;
+function arcadeDailyLine(daily: NonNullable<TrophySectionData['arcadeDaily']>): string {
+  const today = dailiesTodayText({ total: daily.total, played: daily.played });
+  return `<p class="daily-history">${escapeHtml(today)}${daily.streak > 1 ? `, a daily ${daily.streak} days in a row` : ''}</p>`;
+}
+
+/** HTML for one game's section (or the Arcade section) of the Trophies panel, from plain inputs. */
+export function trophySection(game: string, data: TrophySectionData): string {
+  const { stats, trophies } = data;
+  const arcadePlays = data.counters['arcade.plays'] ?? 0;
+  const statLine =
+    game === 'arcade'
+      ? `${arcadePlays} ${arcadePlays === 1 ? 'game' : 'games'} played`
+      : stats.plays
+        ? `Played ${stats.plays}${stats.best ? ` · Best ${stats.best.toLocaleString()}` : ''}${
+            // Two-player matches count as plays but carry no score, so only show an average when there is one.
+            stats.totalScore > 0 && stats.scoredPlays > 0 ? ` · Average ${Math.round(stats.totalScore / stats.scoredPlays).toLocaleString()}` : ''
+          }`
+        : stats.best
+          ? `Best ${stats.best.toLocaleString()}`
+          : 'Not played yet';
+  const tiles = trophies
+    .map((t) => {
+      const done = t.id in data.unlocked;
+      // Running totals stay visible after their trophy unlocks, as a lifetime stat.
+      let progress = '';
+      if (t.counter && t.target) {
+        const count = data.counters[t.counter] ?? 0;
+        progress = done ? ` (${count.toLocaleString()} so far)` : ` (${Math.min(count, t.target)}/${t.target})`;
+      }
+      if (t.id === 'arcade.all' && !done && data.games) progress = ` (${data.games.played}/${data.games.total})`;
+      const when = done ? new Date(data.unlocked[t.id]).toLocaleDateString() : 'Locked';
+      return `<li class="trophy ${done ? 'done' : ''}">
+              <strong>${escapeHtml(t.title)}</strong>
+              <span>${escapeHtml(t.description)}${progress}</span>
+              <em>${when}</em>
+            </li>`;
+    })
+    .join('');
+  // A game with no trophies yet (e.g. freshly scaffolded) still gets its stats line.
+  const grid = trophies.length ? `<ul class="trophy-grid">${tiles}</ul>` : '';
+  // The score table only says more than "Best" once it has a second entry.
+  const top = game === 'arcade' ? [] : data.topScores;
+  const scores = (name: string, entries: readonly TopScore[]) =>
+    `<ol class="top-scores" aria-label="${name}">${entries
+      .map((e) => `<li><strong>${e.score.toLocaleString()}</strong>${e.at ? ` <span>${new Date(e.at).toLocaleDateString()}</span>` : ''}</li>`)
+      .join('')}</ol>`;
+  const assist = data.assistScores;
+  const table = `${top.length > 1 ? scores('Top scores', top) : ''}${assist.length ? `<p class="assist-scores">Assist runs, slowed in Settings:</p>${scores('Top scores of assist runs', assist)}` : ''}`;
+  const daily = game === 'arcade'
+    ? (data.arcadeDaily ? arcadeDailyLine(data.arcadeDaily) : '')
+    : (data.daily ? dailyLine(game, stats.plays, data.daily) : '');
+  return `<section id="trophy-game-${escapeHtml(game)}"><h3>${escapeHtml(data.title)} <small>${statLine}</small></h3>${daily}${table}${grid}</section>`;
 }
 
 /** Wires up the Trophies dialog: every trophy grouped by game, with plays and best scores. */
@@ -78,50 +134,32 @@ export function initTrophiesPanel(): void {
     const unlocked = TROPHIES.filter((t) => isUnlocked(t.id)).length;
     open.textContent = `Trophies ${unlocked}/${TROPHIES.length}`;
     summary.textContent = `${unlocked} of ${TROPHIES.length} unlocked`;
+    const dailySlugs = [...dailyGames];
     list.innerHTML = groups
       .map((game) => {
         const trophies = TROPHIES.filter((t) => t.game === game);
-        const stats = getStats(game);
-        const statLine =
-          game === 'arcade'
-            ? `${getCounter('arcade.plays')} ${getCounter('arcade.plays') === 1 ? 'game' : 'games'} played`
-            : stats.plays
-              ? `Played ${stats.plays}${stats.best ? ` · Best ${stats.best.toLocaleString()}` : ''}${
-                  // Two-player matches count as plays but carry no score, so only show an average when there is one.
-                  stats.totalScore > 0 && stats.scoredPlays > 0 ? ` · Average ${Math.round(stats.totalScore / stats.scoredPlays).toLocaleString()}` : ''
-                }`
-              : stats.best
-                ? `Best ${stats.best.toLocaleString()}`
-                : 'Not played yet';
-        const tiles = trophies
-          .map((t) => {
-            const done = isUnlocked(t.id);
-            // Running totals stay visible after their trophy unlocks, as a lifetime stat.
-            let progress = '';
-            if (t.counter && t.target) {
-              const count = getCounter(t.counter);
-              progress = done ? ` (${count.toLocaleString()} so far)` : ` (${Math.min(count, t.target)}/${t.target})`;
-            }
-            if (t.id === 'arcade.all' && !done) progress = ` (${GAMES.length - unplayedGames().length}/${GAMES.length})`;
-            const when = done ? new Date(unlockedAt(t.id)!).toLocaleDateString() : 'Locked';
-            return `<li class="trophy ${done ? 'done' : ''}">
-              <strong>${escapeHtml(t.title)}</strong>
-              <span>${escapeHtml(t.description)}${progress}</span>
-              <em>${when}</em>
-            </li>`;
-          })
-          .join('');
-        // A game with no trophies yet (e.g. freshly scaffolded) still gets its stats line.
-        const grid = trophies.length ? `<ul class="trophy-grid">${tiles}</ul>` : '';
-        // The score table only says more than "Best" once it has a second entry.
-        const top = game === 'arcade' ? [] : getTopScores(game);
-        const scores = (name: string, entries: typeof top) =>
-          `<ol class="top-scores" aria-label="${name}">${entries
-            .map((e) => `<li><strong>${e.score.toLocaleString()}</strong>${e.at ? ` <span>${new Date(e.at).toLocaleDateString()}</span>` : ''}</li>`)
-            .join('')}</ol>`;
-        const assist = getAssistScores(game);
-        const table = `${top.length > 1 ? scores('Top scores', top) : ''}${assist.length ? `<p class="assist-scores">Assist runs, slowed in Settings:</p>${scores('Top scores of assist runs', assist)}` : ''}`;
-        return `<section id="trophy-game-${escapeHtml(game)}"><h3>${escapeHtml(title(game))} <small>${statLine}</small></h3>${game === 'arcade' ? arcadeDailyLine() : dailyLine(game)}${table}${grid}</section>`;
+        const earned: Record<string, number> = {};
+        for (const t of trophies) {
+          const at = unlockedAt(t.id);
+          if (at !== undefined) earned[t.id] = at;
+        }
+        const counters: Record<string, number> = { 'arcade.plays': getCounter('arcade.plays') };
+        for (const t of trophies) if (t.counter) counters[t.counter] = getCounter(t.counter);
+        return trophySection(game, {
+          title: title(game),
+          stats: getStats(game),
+          trophies,
+          unlocked: earned,
+          counters,
+          topScores: game === 'arcade' ? [] : getTopScores(game),
+          assistScores: getAssistScores(game),
+          daily: dailyGames.has(game) ? { history: getDailyHistory(game), streak: dailyStreak(game), today: dailySeed() } : undefined,
+          arcadeDaily:
+            game === 'arcade' && dailySlugs.length
+              ? { total: dailySlugs.length, played: dailiesPlayed(dailySlugs).length, streak: arcadeDailyStreak(dailySlugs) }
+              : undefined,
+          games: game === 'arcade' ? { total: GAMES.length, played: GAMES.length - unplayedGames().length } : undefined,
+        });
       })
       .join('');
     markJump();

@@ -52,6 +52,11 @@ export function turnFrom(data: unknown): Turn | null {
   return d.turn === 2 ? { player: 2, toBeat: cleanScore(d.firstScore) } : { player: 1 };
 }
 
+/** Whether scene data may start a daily challenge: never in a turn run, whatever else the data says. */
+export function dailyAllowed(data: unknown): boolean {
+  return turnFrom(data) === null;
+}
+
 /** The data that starts player 2's run after player 1 scored `firstScore`, on top of the scene's restart data. */
 export function secondTurnData(restartData: object, firstScore: number): TurnData {
   return { ...restartData, turns: true, turn: 2, firstScore: cleanScore(firstScore) };

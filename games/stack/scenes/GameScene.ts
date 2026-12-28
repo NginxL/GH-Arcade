@@ -47,7 +47,7 @@ import { ownControls } from '../../../shared/own-controls';
 import { PauseController } from '../../../shared/pause';
 import { endRun, SCENE, TURN_COLORS } from '../../../shared/scenes';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
-import { type Turn, turnFrom, turnHudLines, type TurnData } from '../../../shared/turns';
+import { dailyAllowed, type Turn, turnFrom, turnHudLines, type TurnData } from '../../../shared/turns';
 import { noise, playNotes, tone } from '../../../shared/sfx';
 import { bakeTexture, StampLayer } from '../../../shared/stamps';
 import { isTouchDevice, VirtualButton } from '../../../shared/touch';
@@ -145,7 +145,7 @@ export class GameScene extends Phaser.Scene {
     this.turn = turnFrom(data);
     // Daily challenge: the piece order is seeded from the date, so everyone gets the same game today.
     // A run of the TURNS mode is never one.
-    this.daily = this.turn ? null : dailyRunFrom(data, GAME_ID);
+    this.daily = dailyAllowed(data) ? dailyRunFrom(data, GAME_ID) : null;
     this.bag = new Bag(this.daily?.rng().next);
     this.holdType = null;
     this.canHold = true;

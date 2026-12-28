@@ -27,6 +27,7 @@ import {
   roundScore,
   roundWinners,
   scorecardLines,
+  soloRound,
   summarize,
   teeOrder,
   toPar,
@@ -444,7 +445,7 @@ export class GameScene extends Phaser.Scene {
     const notes = strokes === 1 ? [523, 659, 784, 1047, 1319] : diff < 0 ? [523, 659, 784, 1047] : [523, 659, 784];
     playNotes(this, notes, { stepMs: 90, delayMs: 200, duration: 0.12, type: 'triangle', volume: 0.08 });
     floatText(this, cx, cy - 28, name, color, 14);
-    if (strokes === 1 && this.players === 1) unlock('golf.ace');
+    if (strokes === 1 && soloRound(this.players)) unlock('golf.ace');
     this.finishHole(strokes, name);
   }
 
@@ -455,7 +456,7 @@ export class GameScene extends Phaser.Scene {
   private finishHole(strokes: number, name: string): void {
     this.card.push(strokes);
     this.strokes = strokes;
-    if (this.players === 1) {
+    if (soloRound(this.players)) {
       const summary = summarize(this.card, PARS);
       reach('golf.birdies', summary.birdies);
       if (this.card.length === HOLES.length) {
@@ -517,7 +518,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.state = 'done';
-    if (this.players > 1) {
+    if (!soloRound(this.players)) {
       // A shared round has no arcade score: it counts as a play and leaves the solo best round alone.
       const winners = roundWinners(this.cards);
       showMatchResult(this, this.controls, {

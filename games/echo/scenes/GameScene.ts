@@ -32,7 +32,7 @@ import { PauseController } from '../../../shared/pause';
 import { dailyOutcome, type DailyRun, dailyRunFrom } from '../../../shared/rng';
 import { endRun, SCENE, TURN_COLORS } from '../../../shared/scenes';
 import { noise, playNotes, tone } from '../../../shared/sfx';
-import { type Turn, turnFrom, turnHudLines, type TurnData, TURNS_START } from '../../../shared/turns';
+import { dailyAllowed, type Turn, turnFrom, turnHudLines, type TurnData, TURNS_START } from '../../../shared/turns';
 import { addGlow, burstEmitter, dailyHudLabel, drawGrid, fadeInScene, floatText, hex, HUD_LABEL_STYLE, hudText, impact, NEON, neonText, reducedMotion } from '../../../shared/ui';
 import type { TROPHIES } from '../trophies';
 
@@ -112,7 +112,7 @@ export class GameScene extends Phaser.Scene {
   /** Scenes are reused between runs, so every run's state is reset here. */
   init(data: EchoGameData = {}): void {
     this.turn = turnFrom(data);
-    this.daily = this.turn ? null : dailyRunFrom(data, GAME_ID);
+    this.daily = dailyAllowed(data) ? dailyRunFrom(data, GAME_ID) : null;
     // The daily is always Classic, so the day's result means the same for everyone.
     this.mode = !this.daily && data.mode === 'blitz' ? 'blitz' : 'classic';
     this.rules = MODES[this.mode];

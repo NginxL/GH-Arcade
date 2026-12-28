@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beatLine, isTurnRun, secondTurnData, setTurnRun, turnFrom, turnHudLines, TURNS_START, turnsResult, withTurns } from './turns';
+import { beatLine, dailyAllowed, isTurnRun, secondTurnData, setTurnRun, turnFrom, turnHudLines, TURNS_START, turnsResult, withTurns } from './turns';
 
 describe('turns', () => {
   it('adds TURNS after a menu\'s own modes, or beside PLAY when it had none', () => {
@@ -26,6 +26,16 @@ describe('turns', () => {
     expect(turnFrom({ turns: true, turn: 2, firstScore: 500 })).toEqual({ player: 2, toBeat: 500 });
     expect(turnFrom({ turns: true, turn: 2 })).toEqual({ player: 2, toBeat: 0 });
     expect(turnFrom({ turns: true, turn: 2, firstScore: 'many' })).toEqual({ player: 2, toBeat: 0 });
+  });
+
+  it('disallows daily challenges in a turn run', () => {
+    expect(dailyAllowed({ turns: true, daily: true })).toBe(false);
+    expect(dailyAllowed({ turns: true })).toBe(false);
+    expect(dailyAllowed({ turns: true, turn: 2, firstScore: 500, daily: true })).toBe(false);
+    expect(dailyAllowed({ daily: true })).toBe(true);
+    expect(dailyAllowed({ turns: false, daily: true })).toBe(true);
+    expect(dailyAllowed({ turn: 2, firstScore: 500, daily: true })).toBe(true);
+    expect(dailyAllowed(undefined)).toBe(true);
   });
 
   it('starts the second turn with the first score on top of the restart data', () => {
