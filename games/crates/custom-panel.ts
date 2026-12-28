@@ -1,14 +1,12 @@
 import { CUSTOM_MAX_CHARS } from './custom';
-import { PAD } from '../../shared/gamepad';
-import { padButtonDown } from '../../shared/share-panel';
+import { openOverlayPanel, type OverlayPanel, type OverlayPanelButton, type OverlayPanelHandle } from '../../shared/overlay-panel';
 import './custom-panel.css';
 
 /**
  * The panel a custom level is pasted into: a small DOM dialog over the game with a text box, PLAY
  * and CLOSE, and PASTE where the browser lets a page read the clipboard. A canvas cannot take
  * pasted or typed text, which is why this is HTML. The pasted text is only ever put in the text
- * box's value and handed to `onPlay`; nothing here writes it into the page as HTML. Built with DOM
- * calls and classes, so it suits the pages' Content-Security-Policy. No Phaser here.
+ * box's value and handed to `onPlay`; nothing here writes it into the page as HTML. No Phaser here.
  */
 
 export interface CustomPanelOptions {
@@ -23,18 +21,7 @@ export interface CustomPanelOptions {
   onClose(): void;
 }
 
-export interface CustomPanel {
-  /** Removes the panel. Safe to call more than once; `onClose` runs the first time only. */
-  close(): void;
-}
-
-function button(label: string): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'game-button';
-  b.textContent = label;
-  return b;
-}
+export type CustomPanel = OverlayPanel;
 
 /**
  * Opens the panel. While it is open the keyboard belongs to the panel, so the game under it does
@@ -42,95 +29,14 @@ function button(label: string): HTMLButtonElement {
  * On a gamepad, A plays what is in the box and B closes.
  */
 export function openCustomPanel(opts: CustomPanelOptions): CustomPanel {
-  const before = document.activeElement;
   const canPaste = typeof navigator.clipboard?.readText === 'function';
-
-  const backdrop = document.createElement('div');
-  backdrop.className = 'crates-custom-backdrop';
-  const panel = document.createElement('div');
-  panel.className = 'crates-custom';
-  panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-modal', 'true');
-  panel.setAttribute('aria-label', 'Play a custom level');
-
-  const title = document.createElement('strong');
-  title.textContent = 'Custom level';
-  const help = document.createElement('p');
-  help.textContent = 'Paste a level in box-pushing notation: # wall, $ crate, . target, @ robot, * crate on a target, + robot on a target.';
-  const field = document.createElement('textarea');
-  field.className = 'crates-custom-text';
-  field.rows = 9;
-  field.maxLength = CUSTOM_MAX_CHARS;
-  field.spellcheck = false;
-  field.wrap = 'off';
-  field.setAttribute('autocomplete', 'off');
-  field.setAttribute('autocapitalize', 'off');
-  field.setAttribute('autocorrect', 'off');
-  field.setAttribute('aria-label', 'The level, one row per line');
-  field.value = opts.text.slice(0, CUSTOM_MAX_CHARS);
-  const status = document.createElement('p');
-  status.className = 'crates-custom-status';
-  status.setAttribute('role', 'status');
-  const say = (message: string, bad = false) => {
-    status.textContent = message;
-    status.classList.toggle('bad', bad);
+  const play = (panel: OverlayPanelHandle) => {
+    if (!panel.isOpen()) return;
+    const problem = opts.onPlay(panel.field.value);
+    if (problem === null) panel.close();
+    else panel.setStatus(problem, true);
   };
-  say(opts.text ? 'This is the level you played last. PLAY starts it again.' : 'Custom levels have no par and earn no trophies.');
-  const playButton = button('PLAY');
-  const pasteButton = button('PASTE');
-  const closeButton = button('CLOSE');
-  const row = document.createElement('div');
-  row.className = 'crates-custom-buttons';
-  row.append(playButton, ...(canPaste ? [pasteButton] : []), closeButton);
-  panel.append(title, help, field, status, row);
-  backdrop.append(panel);
-
-  let open = true;
-  let frame = 0;
-  const close = () => {
-    if (!open) return;
-    open = false;
-    cancelAnimationFrame(frame);
-    window.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('keyup', onKeyUp, true);
-    backdrop.remove();
-    (before as HTMLElement | null)?.focus?.();
-    opts.onClose();
-  };
-
-  const play = () => {
-    if (!open) return;
-    const problem = opts.onPlay(field.value);
-    if (problem === null) close();
-    else say(problem, true);
-  };
-
-  // Caught on the way down, before the game's own key handling: the keys still do their normal job
-  // in the panel (typing and Ctrl+V in the box, Enter on a button) but go no further.
-  const onKey = (e: KeyboardEvent) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close();
-    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      play();
-    } else if (e.key === 'Tab') {
-      // Tab stays among the panel's stops rather than reaching the page under it.
-      e.preventDefault();
-      const stops: Element[] = [field, playButton, ...(canPaste ? [pasteButton] : []), closeButton];
-      const at = Math.max(0, stops.indexOf(document.activeElement ?? field));
-      (stops[(at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length] as HTMLElement).focus();
-    }
-  };
-  window.addEventListener('keydown', onKey, true);
-  // The release too: a browser presses a button on the keyup of Space, which the game would cancel.
-  const onKeyUp = (e: KeyboardEvent) => e.stopPropagation();
-  window.addEventListener('keyup', onKeyUp, true);
-
-  playButton.addEventListener('click', play);
-  closeButton.addEventListener('click', close);
-  pasteButton.addEventListener('click', () => {
+  const paste = (panel: OverlayPanelHandle) => {
     void (async () => {
       let text: string | null = null;
       try {
@@ -138,32 +44,48 @@ export function openCustomPanel(opts: CustomPanelOptions): CustomPanel {
       } catch {
         // No clipboard here, or the player or the browser said no: the box still takes a paste.
       }
-      if (!open) return;
+      if (!panel.isOpen()) return;
       if (text === null) {
-        say('The browser kept the clipboard to itself. Paste into the box instead.', true);
-        field.focus();
+        panel.setStatus('The browser kept the clipboard to itself. Paste into the box instead.', true);
+        panel.field.focus();
         return;
       }
-      field.value = text.slice(0, CUSTOM_MAX_CHARS);
-      say('Pasted. PLAY starts it.');
+      panel.field.value = text.slice(0, CUSTOM_MAX_CHARS);
+      panel.setStatus('Pasted. PLAY starts it.', false);
     })();
-  });
-
-  // A plays and B closes. A button already held as the panel opens has to be let go first.
-  const wasDown = { [PAD.a]: true, [PAD.b]: true };
-  const poll = () => {
-    const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
-    for (const [pad, act] of [[PAD.b, close], [PAD.a, play]] as const) {
-      const down = padButtonDown(pads, pad);
-      if (down && !wasDown[pad]) act();
-      wasDown[pad] = down;
-      if (!open) return;
-    }
-    frame = requestAnimationFrame(poll);
   };
-  frame = requestAnimationFrame(poll);
 
-  document.body.append(backdrop);
-  field.focus();
-  return { close };
+  const buttons: OverlayPanelButton[] = [
+    { label: 'PLAY', onClick: play },
+    ...(canPaste ? [{ label: 'PASTE', onClick: paste }] : []),
+    { label: 'CLOSE', onClick: (panel) => panel.close() },
+  ];
+
+  return openOverlayPanel({
+    className: 'crates-custom',
+    title: 'Custom level',
+    ariaLabel: 'Play a custom level',
+    help: 'Paste a level in box-pushing notation: # wall, $ crate, . target, @ robot, * crate on a target, + robot on a target.',
+    status: opts.text ? 'This is the level you played last. PLAY starts it again.' : 'Custom levels have no par and earn no trophies.',
+    field: (el) => {
+      el.rows = 9;
+      el.maxLength = CUSTOM_MAX_CHARS;
+      el.spellcheck = false;
+      el.wrap = 'off';
+      el.setAttribute('autocomplete', 'off');
+      el.setAttribute('autocapitalize', 'off');
+      el.setAttribute('autocorrect', 'off');
+      el.setAttribute('aria-label', 'The level, one row per line');
+      el.value = opts.text.slice(0, CUSTOM_MAX_CHARS);
+    },
+    buttons,
+    onKeyDown: (e, panel) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        play(panel);
+      }
+    },
+    onPadConfirm: play,
+    onClose: opts.onClose,
+  });
 }

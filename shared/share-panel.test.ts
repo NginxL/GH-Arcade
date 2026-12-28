@@ -97,7 +97,7 @@ function installPage(clipboard?: { writeText: (text: string) => Promise<void> })
   return {
     page,
     state,
-    find: (className: string) => page.body.all().find((el) => el.className === className),
+    find: (className: string) => page.body.all().find((el) => el.className.split(' ').includes(className)),
     buttonNamed: (label: string) => page.body.all().find((el) => el.tag === 'button' && el.textContent === label),
     /** Presses a key; returns the event, or undefined when nothing listens any more. */
     key: (key: string, shiftKey = false) => {
