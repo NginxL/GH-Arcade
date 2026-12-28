@@ -621,10 +621,6 @@ describe('turns', () => {
     expect(a.isUnlocked('stack.quad')).toBe(false);
     expect(a.reach('stack.level5', 9)).toBe(false);
     expect(a.addCounter('stack.lines', 4)).toBe(0);
-    // The match still counts as a play of the game, with no score.
-    a.recordRun('stack');
-    expect(a.getStats('stack')).toMatchObject({ plays: 1, best: 0 });
-    expect(a.getCounter('arcade.plays')).toBe(0);
     // Back at the menu, a normal run earns them again.
     turns.setTurnRun(false);
     expect(a.unlock('stack.quad')).toBe(true);

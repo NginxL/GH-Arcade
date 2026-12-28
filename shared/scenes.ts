@@ -182,7 +182,10 @@ export const TURN_COLORS = [NEON.yellow, NEON.cyan, NEON.pink] as const;
 function endTurn(scene: Phaser.Scene, turn: Turn, run: GameOverData): void {
   if (turn.toBeat !== undefined) {
     const { winner, title, tally } = turnsResult(turn.toBeat, run.score);
+    // The match is recorded here, like a versus match. Only its two runs were turn runs, and so is a rematch.
+    setTurnRun(false);
     showMatchResult(scene, new ArcadeControls(scene), { gameId: run.gameId, title, color: TURN_COLORS[winner], tally, rematchData: TURNS_START });
+    setTurnRun(true);
     return;
   }
   const { width, height } = scene.scale.gameSize;
@@ -228,7 +231,7 @@ export interface MatchResultOptions {
 /**
  * End screen for two-player matches, drawn over the finished game: who won, the tally, any trophies
  * earned, and Rematch / Menu / Arcade options that work with keyboard, gamepad and touch. Records the play.
- * A match of turns ends here too (endRun), which is why a turn run counts as a play and nothing more.
+ * A match of turns ends here too (endRun), and counts as one play like any other match.
  */
 export function showMatchResult(
   scene: Phaser.Scene,

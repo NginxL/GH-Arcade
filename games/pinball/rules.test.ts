@@ -475,7 +475,7 @@ describe('TURNS mode', () => {
     expect(ui.texts).toEqual(['PLAYER 1 WINS!', `${p1Score.toLocaleString()} - ${(1000).toLocaleString()}`]);
     expect(achievements.getStats('pinball')).toMatchObject({ plays: 1, scoredPlays: 0, best: 0 });
     expect(achievements.getHighScore('pinball')).toBe(0);
-    expect(achievements.getCounter('arcade.plays')).toBe(0);
+    expect(achievements.getCounter('arcade.plays')).toBe(1);
     expect(achievements.isUnlocked('pinball.bank')).toBe(false);
     expect(achievements.isUnlocked('pinball.lanes')).toBe(false);
     expect(achievements.isUnlocked('pinball.score')).toBe(false);

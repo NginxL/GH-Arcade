@@ -309,7 +309,7 @@ describe('TURNS mode', () => {
     expect(ui.texts).toEqual(['PLAYER 1 WINS!', `${p1Score.toLocaleString()} - 0`]);
     expect(achievements.getStats('echo')).toMatchObject({ plays: 1, scoredPlays: 0, best: 0 });
     expect(achievements.getHighScore('echo')).toBe(0);
-    expect(achievements.getCounter('arcade.plays')).toBe(0);
+    expect(achievements.getCounter('arcade.plays')).toBe(1);
     expect(achievements.getCounter('echo.steps')).toBe(0);
     expect(achievements.isUnlocked('echo.round')).toBe(false);
     expect(achievements.isUnlocked('echo.perfect')).toBe(false);

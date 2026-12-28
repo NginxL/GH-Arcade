@@ -217,7 +217,7 @@ describe('endRun in the TURNS mode', () => {
     expect(getStats('stack').plays).toBe(0);
   });
 
-  it('ends player 2\'s run in the match result, counting one play and no score, daily or trophy', async () => {
+  it('ends player 2\'s run in the match result, counting one play and no score, daily or other trophy', async () => {
     clearUi();
     const { endRun } = await fresh();
     const { getCounter, getHighScore, getStats } = await import('./achievements');
@@ -231,10 +231,31 @@ describe('endRun in the TURNS mode', () => {
     expect(getStats('stack').plays).toBe(1);
     expect(getHighScore('stack')).toBe(0);
     expect(getDailyHistory('stack')).toEqual({});
-    // The play does not add to the arcade's running total of plays, which trophies are tied to.
-    expect(getCounter('arcade.plays')).toBe(0);
+    // The finished match counts toward arcade.plays, matching the game's play count.
+    expect(getCounter('arcade.plays')).toBe(1);
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '');
     expect(keys.filter((key) => key.includes('daily'))).toEqual([]);
+  });
+
+  it('counts a full turn match as one game and arcade play while leaving other counters alone', async () => {
+    clearUi();
+    const { endRun } = await fresh();
+    const { addCounter, getCounter, getStats } = await import('./achievements');
+    const { isTurnRun, setTurnRun, TURNS_START } = await import('./turns');
+    setTurnRun(true);
+    expect(addCounter('stack.lines', 4)).toBe(0);
+    endRun(fakeScene(TURNS_START).scene, { gameId: 'stack', score: 1200 });
+    expect(getStats('stack').plays).toBe(0);
+    expect(getCounter('arcade.plays')).toBe(0);
+    ui.onStart.forEach((fn) => fn());
+    expect(ui.fades).toHaveLength(1);
+    const secondData = ui.fades[0][1] as object;
+    expect(addCounter('stack.lines', 4)).toBe(0);
+    endRun(fakeScene(secondData).scene, { gameId: 'stack', score: 1500 });
+    expect(getStats('stack').plays).toBe(1);
+    expect(getCounter('arcade.plays')).toBe(getStats('stack').plays);
+    expect(getCounter('stack.lines')).toBe(0);
+    expect(isTurnRun()).toBe(true);
   });
 
   it('keeps a slowed first turn marked through the second turn of the same match', async () => {

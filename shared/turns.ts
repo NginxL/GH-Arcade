@@ -24,7 +24,10 @@ export interface Turn {
 
 export const TURNS_MODE_LABEL = 'TURNS';
 
-/** The data that starts a match of turns, from the menu, a rematch or the pause menu's RESTART. */
+/**
+ * The data that starts a match of turns, from the menu or a rematch. The pause menu's RESTART starts
+ * the current turn again instead: in player 2's turn, player 1's score is kept.
+ */
 export const TURNS_START: TurnData = { turns: true };
 
 type Mode = { label: string; data: object };
@@ -95,7 +98,8 @@ export function turnHudLines(turn: Turn): string[] {
  * Whether the run being played is a turn run. The menu sets it when a mode is picked and clears it
  * whenever it is shown, and the trophy functions (unlock, reach and addCounter in
  * shared/achievements.ts) check it: a turn run earns no trophy and adds to no running total, as it
- * sets no high score and no daily result.
+ * sets no high score and no daily result. The finished match is not a turn run (see endTurn in
+ * shared/scenes.ts): it counts as one play of the game and of the arcade.
  */
 let turnRun = false;
 
