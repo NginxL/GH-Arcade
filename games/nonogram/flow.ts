@@ -23,13 +23,7 @@ export function solvesPuzzle(before: number, after: number, filled: number, tota
   return (before === FILLED || after === FILLED) && filled === total && isSolved(cells, size, clues);
 }
 
-/**
- * Whether the unfinished puzzle is written down. A puzzle the player has not touched, a solved one,
- * and a replay of an earlier day's daily are not kept.
- */
-export function keepsProgress(started: boolean, finished: boolean, pastDaily: boolean): boolean {
-  return started && !finished && !pastDaily;
-}
+export { keepsProgress } from '../../shared/saved-run';
 
 // ---------------------------------------------------------------- a solve
 

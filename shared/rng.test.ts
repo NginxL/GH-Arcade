@@ -13,6 +13,7 @@ import {
   dailySeed,
   dailyStreak,
   diceFor,
+  fnv1a,
   getDailyBest,
   getDailyHistory,
   msUntilNextDaily,
@@ -29,6 +30,15 @@ const take = (seed: number | string, n = 8) => {
   const rng = createRng(seed);
   return Array.from({ length: n }, () => rng.next());
 };
+
+describe('fnv1a', () => {
+  it('matches standard 32-bit FNV-1a vectors and accepts a custom seed', () => {
+    expect(fnv1a('')).toBe(0x811c9dc5);
+    expect(fnv1a('a')).toBe(0xe40c292c);
+    expect(fnv1a('foobar')).toBe(0xbf9cf968);
+    expect(fnv1a('a', 0x01000193)).toBe(0x85030ff6);
+  });
+});
 
 describe('createRng', () => {
   it('pins the first four values of a numeric seed for replay compatibility', () => {

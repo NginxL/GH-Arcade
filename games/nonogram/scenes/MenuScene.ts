@@ -5,6 +5,7 @@ import { loadSavedGame } from '../saved';
 import { formatTime, loadBestTimes } from '../scoring';
 import { ownHelp } from '../../../shared/own-controls';
 import { continueModes, DAILY_MODE_LABEL } from '../../../shared/rng';
+import { takeResumeChoice } from '../../../shared/saved-run';
 import { buildMenu, SCENE } from '../../../shared/scenes';
 import { helpKeys } from '../../../shared/settings';
 import { HUD_LABEL_STYLE, NEON, reducedMotion } from '../../../shared/ui';
@@ -21,16 +22,12 @@ export class MenuScene extends Phaser.Scene {
    * with DAILY beside them when a link asks for a daily the saved one is not. They all come back to this scene with their choice, since the menu's modes all start one scene.
    */
   create(data: { resume?: boolean; fresh?: boolean; daily?: boolean } = {}): void {
-    const { resume, fresh, daily } = data;
-    // Phaser keeps a scene's data for a later start that passes none (MAIN MENU on the pause screen),
-    // so a choice is used once.
-    data.resume = data.fresh = data.daily = false;
-    if (resume || daily) {
-      this.scene.start(SCENE.game, resume ? { resume } : { daily });
+    const { start, saved } = takeResumeChoice(data, loadSavedGame);
+    if (start) {
+      this.scene.start(SCENE.game, start);
       return;
     }
     this.drawBackdrop();
-    const saved = fresh ? null : loadSavedGame();
 
     const own = ownHelp(GAME_ID, EXTRA_CONTROLS);
     buildMenu(this, {

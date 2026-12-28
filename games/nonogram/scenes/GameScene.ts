@@ -15,7 +15,7 @@ import {
 } from '../config';
 import { BLANK, clueStatus, clueTotal, colOf, FILLED, rowOf } from '../clues';
 import { EXTRA_CONTROLS } from '../controls';
-import { filledAfter, keepsProgress, solveOutcome, solveReport, solveSeconds, solvesPuzzle } from '../flow';
+import { filledAfter, solveOutcome, solveReport, solveSeconds, solvesPuzzle } from '../flow';
 import { generatePuzzle, type Puzzle } from '../generator';
 import { clueWidth, type Layout, layoutFor, shownClues } from '../layout';
 import { beginStroke, cellsBetween, lockToAxis, type Stroke, strokeResult, type Tool } from '../paint';
@@ -27,7 +27,8 @@ import { clockMs, frameMs } from '../../../shared/frame';
 import { GridCursor } from '../../../shared/grid-cursor';
 import { ownControls } from '../../../shared/own-controls';
 import { PauseController } from '../../../shared/pause';
-import { createRng, dailyOutcome, dailyRng, type DailyRun, dailyRunFrom } from '../../../shared/rng';
+import { createRng, dailyOutcome, type DailyRun } from '../../../shared/rng';
+import { keepsProgress, resolveRun } from '../../../shared/saved-run';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { playNotes, tone } from '../../../shared/sfx';
 import { burstEmitter, dailyHudLabel, fadeInScene, hex, HUD_COLOR, hudText, NEON, PIXEL_FONT, reducedMotion, showBanner } from '../../../shared/ui';
@@ -97,18 +98,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   init(data: { difficulty?: DifficultyId; daily?: boolean; resume?: boolean } = {}): void {
-    this.resumed = data.resume ? loadSavedGame() : null;
-    if (this.resumed) {
-      // A saved daily puzzle is always today's (see gameFromSaved), whatever day the page address names.
-      const { day, difficulty } = this.resumed;
-      this.daily = day === null ? null : { day, past: false, rng: (part) => dailyRng(GAME_ID, day, part) };
-      this.diff = DIFFICULTIES[difficulty];
-    } else {
-      // Daily challenge: one seeded puzzle for everyone today.
-      this.daily = dailyRunFrom(data, GAME_ID);
-      const id = this.daily ? DAILY_DIFFICULTY : data.difficulty && data.difficulty in DIFFICULTIES ? data.difficulty : 'easy';
-      this.diff = DIFFICULTIES[id];
-    }
+    const run = resolveRun(GAME_ID, data, { load: loadSavedGame, dailyDifficulty: DAILY_DIFFICULTY, difficulties: DIFFICULTIES, fallback: 'easy' });
+    this.resumed = run.resumed;
+    this.daily = run.daily;
+    this.diff = DIFFICULTIES[run.difficulty];
     this.size = this.diff.size;
     this.cells = [];
     this.filled = 0;

@@ -46,7 +46,8 @@ import { clockMs, frameMs } from '../../../shared/frame';
 import { GridCursor } from '../../../shared/grid-cursor';
 import { ownControls } from '../../../shared/own-controls';
 import { PauseController } from '../../../shared/pause';
-import { dailyOutcome, dailyRng, type DailyRun, dailyRunFrom } from '../../../shared/rng';
+import { dailyOutcome, type DailyRun } from '../../../shared/rng';
+import { keepsProgress, resolveRun } from '../../../shared/saved-run';
 import { endRun, SCENE } from '../../../shared/scenes';
 import { getSettings } from '../../../shared/settings';
 import { noise, playNotes, SUCCESS_NOTES, tone } from '../../../shared/sfx';
@@ -121,18 +122,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   init(data: { difficulty?: DifficultyId; daily?: boolean; resume?: boolean } = {}): void {
-    this.resumed = data.resume ? loadSavedGame() : null;
-    if (this.resumed) {
-      // A saved daily board is always today's (see gameFromSaved), whatever day the page address names.
-      const { day, difficulty } = this.resumed;
-      this.daily = day === null ? null : { day, past: false, rng: (part) => dailyRng(GAME_ID, day, part) };
-      this.diff = DIFFICULTIES[difficulty];
-    } else {
-      // Daily challenge: one seeded board for everyone today, opened at the same starting cell.
-      this.daily = dailyRunFrom(data, GAME_ID);
-      const id = this.daily ? DAILY_DIFFICULTY : data.difficulty && data.difficulty in DIFFICULTIES ? data.difficulty : 'easy';
-      this.diff = DIFFICULTIES[id];
-    }
+    const run = resolveRun(GAME_ID, data, { load: loadSavedGame, dailyDifficulty: DAILY_DIFFICULTY, difficulties: DIFFICULTIES, fallback: 'easy' });
+    this.resumed = run.resumed;
+    this.daily = run.daily;
+    this.diff = DIFFICULTIES[run.difficulty];
     this.cursor.reset();
     this.flagMode = false;
     this.placedFlag = false;
@@ -335,7 +328,7 @@ export class GameScene extends Phaser.Scene {
    * finished one, and a replay of an earlier day's daily are not kept.
    */
   private saveProgress(): void {
-    if (!this.started || this.finished || this.daily?.past) return;
+    if (!keepsProgress(this.started, this.finished, this.daily?.past === true)) return;
     saveGame({ difficulty: this.diff.id, day: this.daily?.day ?? null, elapsedMs: this.elapsedMs, placedFlag: this.placedFlag, board: this.board });
   }
 

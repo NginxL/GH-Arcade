@@ -18,19 +18,16 @@ export interface Rng {
   shuffle: <T>(list: readonly T[]) => T[];
 }
 
-/** Turns any text into a 32-bit number (FNV-1a), so seeds can be words or dates. */
-function hash(text: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
+/** FNV-1a 32-bit hash of `text` from `seed` (the standard offset basis by default). */
+export function fnv1a(text: string, seed = 0x811c9dc5): number {
+  let h = seed;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return h >>> 0;
 }
 
 /** A small, fast generator (mulberry32). The same seed always produces the same sequence. */
 export function createRng(seed: number | string): Rng {
-  let state = typeof seed === 'number' ? seed >>> 0 : hash(seed);
+  let state = typeof seed === 'number' ? seed >>> 0 : fnv1a(seed);
   const next = () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
